@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Identity;
+
+use App\Identity\Infrastructure\Console\CreateAdminUserCommand;
+use App\Identity\Domain\User;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
+use UnexpectedValueException;
+
+final class CreateAdminUserCommandTest extends KernelTestCase
+{
+    public function testCreatesOidcAccountAndTenantScopedAdminGrant(): void
+    {
+        self::bootKernel();
+        $connection = self::getContainer()->get(Connection::class);
+        if (!$connection instanceof Connection) {
+            throw new UnexpectedValueException('The Doctrine connection service has an unexpected type.');
+        }
+
+        $connection->beginTransaction();
+
+        try {
+            $command = self::getContainer()->get(CreateAdminUserCommand::class);
+            if (!$command instanceof CreateAdminUserCommand) {
+                throw new UnexpectedValueException('The admin bootstrap command service has an unexpected type.');
+            }
+
+            $issuer = 'https://identity.example.test';
+            $subject = 'synthetic-'.bin2hex(random_bytes(8));
+            $slug = 'synthetic-'.bin2hex(random_bytes(5));
+            $tester = new CommandTester($command);
+            $exitCode = $tester->execute([
+                '--tenant-name' => 'Synthetischer Verein',
+                '--tenant-slug' => $slug,
+                '--issuer' => $issuer,
+                '--subject' => $subject,
+            ]);
+
+            self::assertSame(Command::SUCCESS, $exitCode, $tester->getDisplay());
+            self::assertStringContainsString('Tenant ID:', $tester->getDisplay());
+            self::assertStringContainsString('No password was created', $tester->getDisplay());
+
+            $grant = $connection->fetchAssociative(<<<'SQL'
+                SELECT tenant.name AS tenant_name, tenant.slug, role.role_code, account.issuer, account.subject
+                FROM tenant_account_role role
+                INNER JOIN tenant_account membership
+                    ON membership.tenant_id = role.tenant_id AND membership.account_id = role.account_id
+                INNER JOIN tenant ON tenant.id = membership.tenant_id
+                INNER JOIN identity_account account ON account.id = membership.account_id
+                WHERE account.issuer = ? AND account.subject = ?
+                SQL, [$issuer, $subject]);
+
+            self::assertIsArray($grant);
+            self::assertSame('Synthetischer Verein', $grant['tenant_name']);
+            self::assertSame($slug, $grant['slug']);
+            self::assertSame('club_admin', $grant['role_code']);
+            self::assertSame($issuer, $grant['issuer']);
+            self::assertSame($subject, $grant['subject']);
+
+            $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+            if (!$entityManager instanceof EntityManagerInterface) {
+                throw new UnexpectedValueException('The Doctrine entity manager service has an unexpected type.');
+            }
+
+            $entityManager->clear();
+            $user = $entityManager->getRepository(User::class)->findOneBy(['issuer' => $issuer, 'subject' => $subject]);
+            self::assertInstanceOf(User::class, $user);
+            self::assertSame(['ROLE_USER'], $user->getRoles());
+        } finally {
+            $connection->rollBack();
+        }
+    }
+}

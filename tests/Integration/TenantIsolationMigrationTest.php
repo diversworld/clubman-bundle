@@ -9,12 +9,17 @@ use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use UnexpectedValueException;
 
 final class TenantIsolationMigrationTest extends KernelTestCase
 {
     public function testOrganisationParentCannotCrossTenantBoundary(): void
     {
         $connection = self::getContainer()->get(Connection::class);
+        if (!$connection instanceof Connection) {
+            throw new UnexpectedValueException('The Doctrine connection service has an unexpected type.');
+        }
+
         $connection->beginTransaction();
 
         try {

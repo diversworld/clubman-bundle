@@ -6,10 +6,10 @@ Stand: 28. Dezember 2026
 
 - Das Lastenheft 0.2 beschreibt den fachlichen MVP für Personen/Mitgliedschaften, Organisation, Finanzen, Termine, Kommunikation und Portal; Rollen und Datenzugriffe müssen mindestens nach Verein, Gruppe, Aktion und Gültigkeit begrenzt werden. Es kennzeichnet quantitative Ziele und SaaS-Ausprägung als Vorschläge bzw. offene Annahmen.
 - Das Pflichtenheft 0.2 und der Backlog legen Symfony/PHP, Doctrine und MariaDB fest. Die Vorgaben dieser Projektanweisung präzisieren Symfony 7.4/PHP 8.4 und verbieten PostgreSQL.
-- Der ältere Docker-/Compose-Vorschlag im Pflichtenheft/Backlog widerspricht der bestehenden DDEV-Vorgabe. DDEV hat Vorrang; es wurde keine Compose-Datei oder zusätzliche lokale Infrastruktur angelegt.
+- EV-001 im Backlog schlägt Nginx/PHP-FPM, Docker und CI vor. Prompt 0.3 priorisiert die vorhandene DDEV-Umgebung; daher bleibt Apache-FPM bestehen und es wurde keine Compose-Datei oder zusätzliche lokale Infrastruktur angelegt. Der CI-Akzeptanzpunkt bleibt bis zur Auswahl eines Providers offen.
 - Die vorgefundene DDEV-Webserver-Konfiguration ist `apache-fpm`, nicht Nginx. Diese bestehende Konfiguration wurde nicht umgestellt. `public/` ist bereits Document Root.
-- Vor der Korrektur verwendete `phpunit.xml.dist` eine PostgreSQL-URL und Doctrine enthielt eine PostgreSQL-Identity-Präferenz. Beides passte nicht zur verbindlichen MariaDB-Laufzeit und wurde entfernt bzw. auf MariaDB ausgerichtet.
-- CI-Anbieter/Remote-Repository sind nicht festgelegt. Im Workspace ist kein Git-Repository und keine CI-Konfiguration vorhanden; daher wurde keine Plattform angenommen und kein externer CI-Lauf behauptet.
+- Vor der Korrektur verwendete `phpunit.xml.dist` eine PostgreSQL-URL und Doctrine enthielt eine PostgreSQL-Identity-Präferenz. Diese wurden für die Tests auf MariaDB ausgerichtet. Ein Symfony-CLI-Aufruf mit `--env=test` ohne expliziten URL-Override versucht weiterhin PostgreSQL auf `127.0.0.1:5432`; CLI-Migrationen und -Abfragen müssen daher die private `MARIADB_TEST_URL` auf `test` setzen, bis der Test-Umgebungsfallback bereinigt ist.
+- Das Git-Repository ist auf Branch `main`; eine CI-Konfiguration (GitHub Actions, GitLab CI, Azure Pipelines oder Bitbucket Pipelines) und ein CI-Anbieter sind nicht festgelegt. Daher wurde keine Plattform angenommen und kein externer CI-Lauf behauptet.
 
 ## Tatsächlich geprüfte lokale Umgebung
 
@@ -26,7 +26,7 @@ Stand: 28. Dezember 2026
 | Vorhandene Anwendung | Composer-Projekt, `composer.lock`, `bin/console`, Symfony 7.4.27, Doctrine ORM/DBAL/Migrations, Twig, AssetMapper, UX vorhanden. |
 | DDEV-Konfiguration | Bestehende `.ddev/config.yaml` bewahrt; kein `ddev config`, kein Neustart und keine Versionsänderung. |
 
-Nicht protokolliert werden Zugangsdaten. Die DDEV-URL wurde im Browser-Smoke-Test verwendet. Der installierte DDEV-Mailpit-Dienst wird nicht zum Versand externer Nachrichten genutzt.
+Nicht protokolliert werden Zugangsdaten. Nach Ergänzung der fehlenden Apache-Rewrite-Regeln in `public/.htaccess` antworten `/health/live` mit `{"status":"ok"}` und `/health/ready` mit `{"status":"ready"}` über die DDEV-URL im Browser. Der installierte DDEV-Mailpit-Dienst wird nicht zum Versand externer Nachrichten genutzt.
 
 ## Zielarchitektur und Modulgrenzen
 
@@ -70,8 +70,10 @@ Damit kann EV-004 und EV-006 nach EV-003, und EV-005 nach EV-002 unabhängig wei
 
 ## EV-001-Arbeitsstand
 
-- Symfony 7.4 / PHP 8.4 und vorhandene DDEV-Konfiguration bleiben erhalten; `symfony/yaml` wurde für den startfähigen Symfony-Kernel ergänzt.
+- Symfony 7.4 / PHP 8.4 und vorhandene DDEV-Konfiguration bleiben erhalten; `symfony/yaml` wurde für den startfähigen Symfony-Kernel ergänzt. `public/.htaccess` stellt das Apache-Routing zum Frontcontroller bereit; `.ddev/config.yaml` wurde nicht geändert.
 - Doctrine ist für die erkannte MariaDB-Version konfiguriert. PHPUnit verwendet explizit DDEVs isoliertes `test`-Schema.
 - Liveness (`/health/live`) ist datenbankunabhängig; Readiness (`/health/ready`) prüft MariaDB und gibt bei Fehlern nur `503`/`unavailable` zurück.
-- Versionierte Basismigration und ER-Diagramm/Datenwörterbuch sind in den zugehörigen Verzeichnissen dokumentiert; die Migration wird nur auf `test` ausgeführt.
-- CI bleibt offen, da weder Repository noch CI-Anbieter vorhanden sind. Das ist kein erfolgreicher CI-Nachweis.
+- Versionierte Basismigration und ER-Diagramm/Datenwörterbuch sind dokumentiert; `Version20261228160000` wurde einmal erfolgreich ausschließlich auf `test` ausgeführt. Das Anwendungsschema `db` blieb ohne Tabellen.
+- Verifikation: PHPUnit `4` Tests / `15` Assertions; PHPStan auf vier geänderten PHP-Dateien fehlerfrei; Container- und Twig-Lint erfolgreich; AssetMapper mit `11` Assets kompiliert; `composer audit` ohne Advisories.
+- Backlogstatus EV-001 ist `In Arbeit`: der CI-Akzeptanzpunkt ist wegen noch nicht gewähltem Provider offen; außerdem ist der PostgreSQL-Fallback für Symfony-CLI im Testmodus vor weiteren DB-Befehlen zu bereinigen.
+- Git-Repository auf `main` ist vorhanden; CI-Konfiguration/Anbieter bleiben offen. Es wurde kein CI-Erfolg behauptet.

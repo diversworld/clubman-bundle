@@ -1,0 +1,34 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Anmeldung · Vereinsverwaltung{% endblock %}
+
+{% block body %}
+    <main>
+        <h1>Anmeldung</h1>
+
+        {% if app.user %}
+            <p>Angemeldet als {{ app.user.userIdentifier }}.</p>
+            <form method="post" action="{{ path('app_logout') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+                <button type="submit">Abmelden</button>
+            </form>
+        {% else %}
+            {% if error %}
+                <p role="alert">{{ error.messageKey|trans(error.messageData, 'security') }}</p>
+            {% endif %}
+
+            <form method="post" action="{{ path('app_login') }}">
+                <div>
+                    <label for="username">Benutzername</label>
+                    <input id="username" name="_username" value="{{ last_username }}" required autofocus autocomplete="username">
+                </div>
+                <div>
+                    <label for="password">Passwort</label>
+                    <input id="password" name="_password" type="password" required autocomplete="current-password">
+                </div>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+                <button type="submit">Anmelden</button>
+            </form>
+        {% endif %}
+    </main>
+{% endblock %}
