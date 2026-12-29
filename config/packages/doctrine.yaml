@@ -29,7 +29,7 @@ doctrine:
 when@test:
     doctrine:
         dbal:
-            # PHPUnit connects directly to DDEV's isolated `test` database.
+            url: '%env(resolve:MARIADB_TEST_URL)%'
 
 when@prod:
     doctrine:

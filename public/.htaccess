@@ -1,0 +1,28 @@
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Determine the base path automatically for aliases and subdirectory installs.
+    RewriteCond %{REQUEST_URI}::$1 ^(/.+)/(.*)::\2$
+    RewriteRule .* - [E=BASE:%1]
+
+    # Preserve the authorization header for authenticated API requests.
+    RewriteCond %{HTTP:Authorization} .+
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%0]
+
+    # Redirect direct front-controller URLs to their canonical path.
+    RewriteCond %{ENV:REDIRECT_STATUS} ^$
+    RewriteRule ^index\.php(?:/(.*)|$) %{ENV:BASE}/$1 [R=301,L]
+
+    # Serve existing files directly.
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule .? - [L]
+
+    # Deny dotfiles except the ACME well-known directory.
+    RewriteCond %{REQUEST_URI} !^/\.well-known
+    RewriteRule (^|/)\. - [F]
+
+    # Send application routes through Symfony's front controller.
+    RewriteRule .? %{ENV:BASE}/index.php [L]
+</IfModule>

@@ -7,7 +7,6 @@
          failOnWarning="true">
     <php>
         <server name="APP_ENV" value="test" force="true"/>
-        <server name="DATABASE_URL" value="mysql://db:db@db:3306/test?serverVersion=mariadb-11.8.9&amp;charset=utf8mb4" force="true"/>
         <server name="SHELL_VERBOSITY" value="-1"/>
 
         <!-- ###+ symfony/framework-bundle ### -->

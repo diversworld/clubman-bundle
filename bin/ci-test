@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+[[ "${APP_ENV:-}" == test ]] || exit 1
+target=$(php bin/console doctrine:query:sql --no-ansi "SELECT IF(DATABASE() = 'test' AND VERSION() LIKE '%MariaDB%', 'verified_test_schema', 'wrong_target') AS target")
+if [[ ! "$target" =~ [[:space:]]verified_test_schema[[:space:]] ]]; then
+    printf 'Abbruch: Doctrine verwendet nicht das MariaDB-Testschema.\n' >&2
+    exit 1
+fi
+
+php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+vendor/bin/phpunit

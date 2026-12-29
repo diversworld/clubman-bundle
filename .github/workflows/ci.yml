@@ -1,0 +1,40 @@
+name: Clubman CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ddev/github-action-setup-ddev@v1
+        with:
+          autostart: false
+      - name: DDEV und Testkonfiguration
+        run: |
+          ddev start
+          version=$(ddev mysql -Nse 'SELECT VERSION()')
+          [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-MariaDB ]]
+          url="mysql://db:db@db:3306/test?serverVersion=${BASH_REMATCH[1]}-MariaDB&charset=utf8mb4"
+          printf 'MARIADB_TEST_URL="%s"\nDATABASE_URL="%s"\n' "$url" "$url" > .env.local
+          printf 'MARIADB_TEST_URL="%s"\n' "$url" > .env.test.local
+          ddev composer install --no-interaction --prefer-dist
+      - name: Code und Templates prüfen
+        run: |
+          ddev exec php bin/console lint:container --env=test
+          ddev exec php bin/console lint:twig templates/ --env=test
+          ddev exec php bin/console lint:yaml config/
+          ddev exec vendor/bin/phpstan analyse src migrations --no-progress
+          ddev composer audit
+      - name: MariaDB-Ziel prüfen, migrieren und testen
+        run: |
+          ddev exec env APP_ENV=test bash bin/ci-test
