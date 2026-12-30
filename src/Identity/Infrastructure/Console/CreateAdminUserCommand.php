@@ -79,7 +79,7 @@ final class CreateAdminUserCommand extends Command
         }
 
         $connection = $this->entityManager->getConnection();
-        if (!$connection->createSchemaManager()->tablesExist(['tenant', 'identity_account', 'tenant_account', 'tenant_account_role'])) {
+        if (!$connection->createSchemaManager()->tablesExist(['tenant', 'identity_account', 'tenant_account', 'tenant_account_role', 'tenant_settings'])) {
             $io->error('The identity schema is not installed. Review the target database, then run the reviewed Doctrine migrations before provisioning.');
 
             return Command::FAILURE;
@@ -103,6 +103,13 @@ final class CreateAdminUserCommand extends Command
                     'id' => $tenantId->toBinary(),
                     'slug' => $tenantSlug,
                     'name' => $tenantName,
+                    'created_at' => $timestamp,
+                    'updated_at' => $timestamp,
+                ]);
+
+                $connection->insert('tenant_settings', [
+                    'id' => Uuid::v7()->toBinary(),
+                    'tenant_id' => $tenantId->toBinary(),
                     'created_at' => $timestamp,
                     'updated_at' => $timestamp,
                 ]);

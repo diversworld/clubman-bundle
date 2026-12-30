@@ -10,10 +10,10 @@ final class LoginFlowTest extends WebTestCase
 {
     private const CLUB_ID = '123e4567-e89b-12d3-a456-426614174000';
 
-    public function testDevelopmentUserCanLogInAndOpenAdminShell(): void
+    public function testPasswordOnlyUserCannotOpenTenantAdminShell(): void
     {
         $client = static::createClient();
-        $dashboardPath = '/app/v/'.self::CLUB_ID.'/admin';
+        $dashboardPath = '/app/v/' . self::CLUB_ID . '/admin';
 
         $client->request('GET', $dashboardPath);
         self::assertResponseRedirects('/login');
@@ -27,8 +27,7 @@ final class LoginFlowTest extends WebTestCase
 
         self::assertResponseRedirects($dashboardPath);
         $client->followRedirect();
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Vereinsübersicht');
+        self::assertResponseStatusCodeSame(403);
     }
 
     public function testWrongPasswordDoesNotAuthenticate(): void
@@ -63,7 +62,7 @@ final class LoginFlowTest extends WebTestCase
         $client->request('POST', '/logout', ['_csrf_token' => $logoutToken]);
 
         self::assertResponseRedirects('/login');
-        $client->request('GET', '/app/v/'.self::CLUB_ID.'/admin');
+        $client->request('GET', '/app/v/' . self::CLUB_ID . '/admin');
         self::assertResponseRedirects('/login');
     }
 }

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Identity;
 
-use App\Identity\Infrastructure\Console\CreateAdminUserCommand;
 use App\Identity\Domain\User;
+use App\Identity\Infrastructure\Console\CreateAdminUserCommand;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -32,8 +32,8 @@ final class CreateAdminUserCommandTest extends KernelTestCase
             }
 
             $issuer = 'https://identity.example.test';
-            $subject = 'synthetic-'.bin2hex(random_bytes(8));
-            $slug = 'synthetic-'.bin2hex(random_bytes(5));
+            $subject = 'synthetic-' . bin2hex(random_bytes(8));
+            $slug = 'synthetic-' . bin2hex(random_bytes(5));
             $tester = new CommandTester($command);
             $exitCode = $tester->execute([
                 '--tenant-name' => 'Synthetischer Verein',
@@ -47,12 +47,14 @@ final class CreateAdminUserCommandTest extends KernelTestCase
             self::assertStringContainsString('No password was created', $tester->getDisplay());
 
             $grant = $connection->fetchAssociative(<<<'SQL'
-                SELECT tenant.name AS tenant_name, tenant.slug, role.role_code, account.issuer, account.subject
+                SELECT tenant.id AS tenant_id, tenant.name AS tenant_name, tenant.slug, role.role_code,
+                    account.issuer, account.subject, settings.id AS settings_id
                 FROM tenant_account_role role
                 INNER JOIN tenant_account membership
                     ON membership.tenant_id = role.tenant_id AND membership.account_id = role.account_id
                 INNER JOIN tenant ON tenant.id = membership.tenant_id
                 INNER JOIN identity_account account ON account.id = membership.account_id
+                INNER JOIN tenant_settings settings ON settings.tenant_id = tenant.id
                 WHERE account.issuer = ? AND account.subject = ?
                 SQL, [$issuer, $subject]);
 
@@ -62,6 +64,7 @@ final class CreateAdminUserCommandTest extends KernelTestCase
             self::assertSame('club_admin', $grant['role_code']);
             self::assertSame($issuer, $grant['issuer']);
             self::assertSame($subject, $grant['subject']);
+            self::assertIsString($grant['settings_id']);
 
             $entityManager = self::getContainer()->get(EntityManagerInterface::class);
             if (!$entityManager instanceof EntityManagerInterface) {

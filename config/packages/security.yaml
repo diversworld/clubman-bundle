@@ -5,7 +5,12 @@ security:
 
     # https://symfony.com/doc/current/security.html#loading-the-user-the-user-provider
     providers:
+        identity_accounts:
+            id: App\Identity\Infrastructure\Security\IdentityAccountUserProvider
         users_in_memory: { memory: null }
+        app_users:
+            chain:
+                providers: [identity_accounts, users_in_memory]
 
     firewalls:
         dev:
@@ -14,7 +19,7 @@ security:
             security: false
         main:
             lazy: true
-            provider: users_in_memory
+            provider: app_users
 
             # Activate different ways to authenticate:
             # https://symfony.com/doc/current/security.html#the-firewall
@@ -24,7 +29,7 @@ security:
 
     # Note: Only the *first* matching rule is applied
     access_control:
-        - { path: '^/app/v/[0-9a-fA-F-]{36}/admin', roles: ROLE_ADMIN }
+        - { path: '^/app/v/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/admin', roles: IS_AUTHENTICATED_FULLY }
 
 when@test:
     security:

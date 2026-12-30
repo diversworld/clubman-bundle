@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Shared\Tenant\Application\TenantContextResolver;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminDashboard;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Dashboard;
 use EasyCorp\Bundle\EasyAdminBundle\Config\MenuItem;
@@ -11,20 +12,24 @@ use EasyCorp\Bundle\EasyAdminBundle\Config\UserMenu;
 use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractDashboardController;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[AdminDashboard(
     routePath: '/app/v/{clubId}/admin',
     routeName: 'club_admin',
-    routeOptions: ['requirements' => ['clubId' => '[0-9a-fA-F-]{36}']],
+    routeOptions: ['requirements' => ['clubId' => '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}']],
 )]
-#[IsGranted('ROLE_ADMIN')]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
 final class DashboardController extends AbstractDashboardController
 {
-    public function __construct(private readonly RequestStack $requestStack)
-    {
+    public function __construct(
+        private readonly RequestStack $requestStack,
+        private readonly TenantContextResolver $tenantContextResolver,
+    ) {
     }
+
     public function configureDashboard(): Dashboard
     {
         return Dashboard::new()
@@ -34,6 +39,12 @@ final class DashboardController extends AbstractDashboardController
 
     public function index(): Response
     {
+        $clubId = $this->requestStack->getCurrentRequest()?->attributes->get('clubId');
+        $user = $this->getUser();
+        if (!is_string($clubId) || !($user instanceof UserInterface) || $this->tenantContextResolver->resolveForClub($clubId, $user) === null) {
+            throw new AccessDeniedException();
+        }
+
         return $this->render('admin/dashboard.html.twig');
     }
 
