@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Identity\Application\IdentityAccountStatusService;
 use App\Tests\Support\TenantTestData;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -118,6 +119,35 @@ final class TenantSettingsAccessTest extends WebTestCase
             self::assertResponseStatusCodeSame(403);
             $client->request('GET', $dashboardPath);
             self::assertResponseStatusCodeSame(403);
+        } finally {
+            $connection->rollBack();
+        }
+    }
+
+    public function testSuspendingIdentityInvalidatesTheExistingHttpSession(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $connection = static::getContainer()->get(Connection::class);
+        if (!$connection instanceof Connection) {
+            throw new UnexpectedValueException('An identity session service has an unexpected type.');
+        }
+        $statusService = new IdentityAccountStatusService($connection);
+
+        $connection->beginTransaction();
+
+        try {
+            $user = TenantTestData::createIdentity($connection);
+            $tenantId = TenantTestData::createClub($connection, $user, 'Identitätssperre');
+            $path = '/api/v1/clubs/' . $tenantId->toRfc4122() . '/settings';
+            $client->loginUser($user);
+
+            $client->request('GET', $path);
+            self::assertResponseIsSuccessful();
+
+            $statusService->suspend($user->getId());
+            $client->request('GET', $path);
+            self::assertResponseStatusCodeSame(401);
         } finally {
             $connection->rollBack();
         }

@@ -41,6 +41,9 @@ final class AdminDashboardAccessTest extends WebTestCase
 
             self::assertResponseIsSuccessful();
             self::assertSelectorTextContains('body', 'Vereinsübersicht');
+            self::assertSelectorTextContains('.dashboard-hero', 'Testverein Admin');
+            self::assertSelectorExists('link[rel="stylesheet"][href*="styles/app"]');
+            self::assertSelectorExists('.dashboard-grid[aria-label="Vereinsstatus"]');
             self::assertSelectorExists('a[href="/app/v/' . $tenantId->toRfc4122() . '/admin"]');
         } finally {
             $connection->rollBack();

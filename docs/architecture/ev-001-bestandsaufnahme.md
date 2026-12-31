@@ -1,6 +1,6 @@
 # EV-001 – Bestandsaufnahme und Architekturplan
 
-Ursprüngliche Bestandsaufnahme: 28. Dezember 2026 · Aktualisierung: 30. Dezember 2026
+Ursprüngliche Bestandsaufnahme: 28. Dezember 2026 · Aktualisierung: 31. Dezember 2026
 
 ## Anforderungsanalyse und Konflikte
 
@@ -21,7 +21,7 @@ Ursprüngliche Bestandsaufnahme: 28. Dezember 2026 · Aktualisierung: 30. Dezemb
 | Webserver / Document Root | `apache-fpm` / `public` |
 | PHP im Webcontainer | `8.4.28`; `pdo_mysql`, `intl`, `mbstring`, `openssl`, `sodium`, `xml`, `zip`, `gd` u. a. vorhanden |
 | Datenbank | MariaDB `11.8.9-MariaDB-ubu2404-log`; DDEV-Service `db`; Anwendungsschema `db` |
-| Datenbestand | Bei der ersten Prüfung keine Tabellen, bei einer späteren lesenden Nachprüfung sechs vorhandene Tabellen im Anwendungsschema `db`; dort wurde keine Migration ausgeführt. |
+| Datenbestand | Historisch wurden sechs Tabellen lesend erfasst. Eine Read-only-Prüfung am 30.12.2026 zeigte in `db` sieben Migrationen bis `Version20261230170000` sowie die Tabellen `async_job`, `async_outbox` und `messenger_messages` (Erstellungszeit `16:01:34`); Herkunft nicht geklärt. |
 | Testziel | DDEV-Schema `test`, Verbindung vom Webcontainer geprüft; Tests/Migrationen werden explizit dorthin gerichtet. |
 | Vorhandene Anwendung | Composer-Projekt, `composer.lock`, `bin/console`, Symfony 7.4.27, Doctrine ORM/DBAL/Migrations, Twig, AssetMapper, UX vorhanden. |
 | DDEV-Konfiguration | Bestehende `.ddev/config.yaml` bewahrt; kein `ddev config` und keine Versionsänderung. Nach Mutagen-Timeouts erfolgte ein vom Auftraggeber freigegebener Neustart; danach synchronisierten die Dateien wieder. |
@@ -62,10 +62,10 @@ Damit kann EV-004 und EV-006 nach EV-003, und EV-005 nach EV-002 unabhängig wei
 
 ## Offene Entscheidungen vor den abhängigen Tickets
 
-- OIDC-Anbieter, Client-Konfiguration, privilegierte Rollen/MFA-Verifikation und Logout-Policy vor EV-003/Produktivnutzung.
+- Der Auftraggeber bestätigte später eine Auth0-Regular-Web-Application mit verpflichtender MFA und verfügbarem Back-Channel Logout. Das ist eine Betreiberangabe, keine nachgewiesene Tenantkonfiguration; Auth0 stellt Back-Channel Logout nur in Enterprise-Plänen bereit. Client-ID/Secret, Discovery, Callback-URLs, Recovery-Verhalten, Subscription und öffentlicher Testhost sind nicht verifiziert. Keycloak ist nicht implementiert.
 - SaaS-/Mandantenbetriebsmodell ist im Lastenheft ausdrücklich offen; Tenant-Isolation wird unabhängig davon verbindlich umgesetzt.
 - Retentions-/Löschfristen, steuerliche Beitragsregeln, finale Finanzprozesse und Datenschutzfreigaben benötigen Vereinsfach-/Datenschutzabnahme vor den jeweiligen MVP-Tickets.
-- GitHub Actions ist eingerichtet und der erste Lauf für EV-001 war erfolgreich; EV-002-Änderungen benötigen vor dem nächsten Ticket Review und CI für den neuen Stand.
+- GitHub Actions ist eingerichtet; die vom Auftraggeber bestätigten Läufe für EV-001 und EV-002 waren erfolgreich.
 - Die Geschäftsentscheidung zu Tenant-Slugänderungen und Aufbewahrung globaler Identitäten ist vor produktiver Kontoverwaltung zu bestätigen.
 - Entscheidung vom 30.12.2026: Mitgliedschafts- und Rollendaten gelten am lokalen Kalendertag der Vereinszeitzone; ist die Zeitzone nicht gesetzt, gilt UTC. Ungültige Zeitzonen und fehlende Einstellungsdatensätze führen zur Zugriffsverweigerung.
 
@@ -79,18 +79,37 @@ Damit kann EV-004 und EV-006 nach EV-003, und EV-005 nach EV-002 unabhängig wei
 - Historischer Stand dieser Bestandsaufnahme: EV-001 war wegen des damals offenen CI-Providers und PostgreSQL-Testfallbacks noch `In Arbeit`; beide Punkte sind inzwischen behoben.
 - GitHub Actions ist für den Commit `043bba4` erfolgreich gelaufen. Die separate aktuelle Abnahme und der EV-002-Status stehen im folgenden Abschnitt.
 
-## Technische Abnahme EV-001 und Arbeitsstand EV-002 (29.12.2026)
+## Technische Abnahme EV-001/EV-002 und Arbeitsstand EV-003 (30.12.2026)
 
 ### EV-001 – abgeschlossen
 
 - Der vom Auftraggeber geteilte GitHub Actions-Lauf `first commit #2` für Commit `043bba4` war erfolgreich. Der Lauf nutzte ein isoliertes DDEV-Projekt mit MariaDB `11.8`, installierte `composer.lock`, bestand Container-, Twig- und YAML-Lint, PHPStan Level 0 sowie `composer audit` und migrierte das Schema `test`.
 - Die GitHub-Tests bestanden mit 13 Tests und 54 Assertions. Das Anwendungsschema `db` wurde nicht migriert.
 
-### EV-002 – in Arbeit, lokale Akzeptanztests bestanden
+### EV-002 – abgeschlossen
 
 - `TenantContextResolver` akzeptiert ausschließlich persistierte `Identity\Domain\User`-Konten und löst die angeforderte UUID über die aktive Mitgliedschaft und eine aktuell gültige `club_admin`-Rolle auf. Der Resolver prüft die Gültigkeitsintervalle pro Anfrage, damit Widerrufe ab der nächsten Anfrage wirken.
 - Admin-Dashboard und `GET /api/v1/clubs/{clubId}/settings` verwenden denselben expliziten Tenant-Kontext. Anonyme API-Aufrufe erhalten `401` JSON; fehlende, fremde, widerrufene oder abgelaufene Zuordnungen erhalten `403`. Dev-/Test-Passwortkonten erhalten keine Tenant-Zuordnung.
-- `tenant_settings` enthält pro Tenant eine Zeitzone, Währung und einen Geschäftsjahresbeginn; diese Fachwerte bleiben bis zur Vereinskonfiguration `NULL`. Die Migration `Version20261229170600` legt Einträge für vorhandene Tenants im jeweiligen Ziel an; die Testausführung erfolgte nur im DDEV-Schema `test`.
+- `tenant_settings` enthält pro Tenant eine Zeitzone, Währung und einen Geschäftsjahresbeginn; diese Fachwerte bleiben bis zur Vereinskonfiguration `NULL`. Die Migration `Version20261229170600` legt Einträge für vorhandene Tenants im jeweiligen Ziel an; sie wurde ausschließlich in isolierten DDEV-Testschemata ausgeführt.
 - A/B-Integrationstests prüfen Dashboard, REST, DBAL-Repository und ungültige Rechte. Ein zusätzlicher WebTestCase bestätigt die Wirkung von Mitgliedschaftswiderruf und Rollenablauf auf Folgeanfragen derselben Testsitzung; er simuliert die Anmeldung und beweist keinen OIDC-Login. Der bestehende zusammengesetzte Organisations-FK-Negativtest blieb erhalten. Die Zeitzonenregel wird um Mitternacht und bei Sommerzeit mit einer Testuhr geprüft. DDEV: Migration erfolgreich; zuletzt 20 PHPUnit-Tests / 104 Assertions, Container-/Twig-/YAML-Lint und PHPStan Level 0 bestanden.
-- Für EV-002 stehen der GitHub-CI-Lauf und die Abnahme der Migration mit bestehenden synthetischen Tenants aus; danach folgt EV-003. OIDC-Authenticator, MFA und vollständige rollen-/scopebasierte Voter bleiben EV-003-Freigabepunkte.
-- Review offen: Die Migration mit bestehenden synthetischen Tenants ist noch nicht abgenommen. Widerruf beim Identitätsanbieter, produktiver Login und Session-/Logout-Regeln sind vor realer Nutzung im Rahmen von EV-003 zu lösen und zu testen.
+- Der Auftraggeber bestätigte den erfolgreichen GitHub-Actions-Lauf `52739172623` für `62e9a3ce`; die Warnung zu Node.js 20 betrifft `actions/checkout@v4`. Das nachträglich ergänzte Upgradeprüfskript war nicht Teil dieses CI-Laufs.
+- Die Upgradeprüfung in den isolierten DDEV-Testschemata `test_ev002_upgrade` und `test_ev002_upgrade_2` bestand mit zwei vor der Migration vorhandenen synthetischen Vereinen und deren Beziehungen; Datenbestand und Settings-Backfill wurden verglichen. Widerruf beim Identitätsanbieter, produktiver Login und Session-/Logout-Regeln sind vor realer Nutzung im Rahmen von EV-003 zu lösen und zu testen.
+
+### EV-003 – OIDC-/MFA-Teil umgesetzt, Sicherheitsabnahme offen
+
+- Voraussetzung EV-002 ist abgeschlossen. Die Migration `Version20261230152900` erweitert die tenantgebundene Rolle um `trainer` und ergänzt `tenant_account_role_scope`; zusammengesetzte Fremdschlüssel binden Rolle und Organisationseinheit an denselben Tenant. Sie ist im geschützten DDEV-Testschema `test` angewendet. Die spätere Read-only-Prüfung zeigt sie auch in `db` mit Zeitstempel `16:01:34`; die Ausführung dort ist nicht zugeordnet und wurde nicht verändert.
+- `OrganizationUnitScopeResolver` prüft pro Anfrage eine persistierte Identität, aktive und gültige Mitgliedschaft, Trainerrolle, Vereinszeitzone sowie aktuell gültigen Organisationseinheiten-Scope. `GET /api/v1/clubs/{clubId}/organization-units` liefert nur zugewiesene Einheiten; anonyme Requests erhalten `401`, fehlende, fremde oder abgelaufene Rechte `403`. Das ist ein begrenzter Trainer-Use-Case, kein vollständiger Voter-/Permission-Service und keine allgemeine Berechtigung für weitere Fachobjekte.
+- A/B-Webtests prüfen die eigene Gruppe, fremde Gruppe, Ablauf des Scopes und Mitgliedschaftswiderruf auf Folgeanfragen derselben Testsitzung; ein MariaDB-Test weist den tenantübergreifenden Fremd-Tenant-FK nach. `ddev exec env APP_ENV=test bash bin/ci-test` bestand mit 23 Tests und 116 Assertions. Container-, Twig- und YAML-Lint, PHPStan Level 0, Composer Audit und `git diff --check` bestanden ebenfalls. Für diesen lokalen Arbeitsstand liegt noch kein GitHub-Actions-Lauf vor.
+- `OidcAuthorizationFlow` und `OidcAuthenticator` implementieren den Authorization-Code-Flow mit einmaligem `state`, `nonce`, PKCE `S256` und fünfminütigem Requestfenster. `FacileOidcProviderClient` nutzt Discovery, HTTPS-Endpunkte, JWKS und die etablierte Facile/Jose-Verifikation; `OidcClaimsPolicy` prüft exakt konfigurierten Issuer, `aud`/`azp`, Ablauf/Alter, Nonce, `sub`, `sid` und zwingendes `amr=mfa`. Es werden nur `openid`-Scopes angefordert und keine Rollen aus Provider-Claims übernommen. Ein Konto muss vorher exakt per Issuer-/Subject-Paar provisioniert sein.
+- `OidcApplicationSessionRegistry` speichert die Verknüpfung von Provider-`sid` und App-Session nur über einen HMAC-Hash mit `kernel.secret`; bei jeder Sessionerneuerung prüft `IdentityAccountUserProvider` den Widerrufsstatus direkt in MariaDB. Der Back-Channel-Endpoint akzeptiert ausschließlich POST-Formdaten, verifiziert das signierte Logout-Token gegen dynamische JWKS und validiert die Event-/Claimregeln. Er sperrt innerhalb derselben Transaktion die per Issuer-/Subject-Index gefundene und bytegenau bestätigte Identität, schreibt den `jti`-Tombstone und widerruft die passende Provider-`sid`-Session; damit wird Logout gegen eine gleichzeitige Sessionregistrierung serialisiert. `200` bestätigt die Verarbeitung; Replay wird idempotent beantwortet, und der widerrufene `sid` kann nicht nachträglich registriert werden. Die Session wird bei ihrer nächsten Anfrage abgewiesen, nicht vor einer bereits laufenden Anfrage.
+- Der Front-Channel-Logout verwendet den gespeicherten `sid` als Auth0-`logout_hint` sowie die konfigurierte `post_logout_redirect_uri`; bei fehlendem Provider-Endpunkt bleibt lokaler Logout möglich. Auth0 liefert laut Dokumentation `sid` und `sub`; der Client verlangt beide im Login und `sid`/`sub` im Logout-Token. Die Callback-Adresse für Back-Channel muss öffentlich via HTTPS erreichbar sein; die DDEV-Domain ist dafür nicht geeignet.
+- Die lokale Testsuite besteht im MariaDB-Testschema `test` mit 78 Tests und 260 Assertions bis `Version20261231123000`; sie deckt signierte RSA/JWKS- und ungültige Signaturfälle, MFA-/Claim-Negativfälle, einmalige Callbackverarbeitung, exakte Sessionregistrierung, selektiven `sid`-Widerruf, Replay, Tombstone-Registrierung und konkurrierende Logout-/Sessionregistrierung ab. Container-, YAML-/Twig-Lint, PHPStan Level 0, Composer Audit und staged/unstaged `git diff --check` bestanden. Im Anwendungsschema `db` wurde keine Migration ausgeführt; ein GitHub-Actions-Lauf für diesen Stand existiert nicht.
+- Der Auftraggeber benannte `clubman.diversworld.eu` als Plesk-Staginghost. Er löste bei der Prüfung auf `91.203.111.14` auf, lieferte aber ein Zertifikat für `*.configcenter.info`, `configcenter.info` und `www.configcenter.info`; die reguläre TLS-Prüfung brach mit curl-Fehler 60 ab, sodass kein HTTP-/Auth0-E2E möglich war. Quellen, Plesk-Konfiguration und lokale Auth0-Clientwerte fehlen. Auth0-Enterprise-Plan, Discovery, `amr=mfa`/`sid`-Claims, tatsächliche Zustellung/HTTP-200 sowie IdP-MFA-Recovery und Widerruf sind nicht abgenommen. Eine lokale Passwort-/MFA-Alternative mit Recovery ist nicht implementiert; Dev-/Test-Passwortkonten bleiben isoliert. EV-003 ist nicht abgeschlossen und nicht für reale Nutzer freigegeben. Betreiberaktionen sind in `docs/operations/plesk-staging-ev003.md` beschrieben.
+
+### EV-004 bis EV-006 – Betriebs- und Oberflächenarbeit
+
+- EV-004 bleibt vorgeschlagen; Audit und sichere Dateiablage sind nicht umgesetzt.
+- EV-005 bleibt in Arbeit. `OutboxRelay` dispatcht fällige Tenant-Jobs an den Doctrine-Messenger-Transport; `OutboxJobProcessor` beansprucht Jobs mit fünfminütiger Lease, prüft aktuelle Actor-Zuordnung sowie handlerbezogene Berechtigung und führt Retry-/Failure-Übergänge aus. `OutboxStatusCommand` liefert aggregierte Jobzahlen, abgelaufene Leases und erneut zuzustellende Jobs. PHPUnit in DDEV: 35 Tests, 156 Assertions; abgedeckt sind Relay, Doppellieferung, Lease-Wiederaufnahme, Retry und Rechte-/Scope-Ablehnung.
+- Für EV-005 fehlt ein konkreter produktiver Fachhandler. Daher sind Wiederholung nach externem Seiteneffekt und fachliche Idempotenz nicht nachgewiesen; „exactly once“ wird nicht behauptet. Es gab keinen echten Versand. Backup-/Restore-Übung sowie freigegebene und gemessene RPO-/RTO-Werte fehlen.
+- EV-006 ist in Arbeit. Das Admin-Dashboard besitzt ein responsives Kartenlayout und sichtbare Fokusgestaltung; für das Portal existiert ein Twig-Shell mit Skip-Link. Die Dashboard-Route ist tenantgebunden serverseitig geschützt. Es fehlen eine nutzbare Portalroute/-navigation, rollenbasierte Modulnavigation und konkrete Turbo-/Stimulus-Interaktionen; 375-px-, Tastatur- und visuelle Browserabnahme wurde nicht ausgeführt. EV-006 bleibt wegen EV-003 offen.
+- Die Änderungen für EV-005/006 liegen nur lokal; ein GitHub-Actions-Lauf für diesen Stand ist noch nicht vorhanden. Die DDEV-Konfiguration blieb unverändert. Das Anwendungsschema `db` enthält die zusätzlichen Migrationen und Outbox-/Messenger-Tabellen mit Zeitstempel `16:01:34`; Herkunft nicht belegt, kein Rollback ausgeführt.

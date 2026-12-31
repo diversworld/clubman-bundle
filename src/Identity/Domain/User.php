@@ -15,6 +15,10 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Table(name: 'identity_account', uniqueConstraints: [new ORM\UniqueConstraint(name: 'uq_identity_account_issuer_subject', columns: ['issuer', 'subject'])])]
 final class User implements UserInterface
 {
+    public const string STATUS_ACTIVE = 'active';
+    public const string STATUS_SUSPENDED = 'suspended';
+    public const string STATUS_REVOKED = 'revoked';
+
     #[ORM\Id]
     #[ORM\Column(name: 'id', type: Types::BINARY, length: 16, options: ['fixed' => true])]
     private string $id;
@@ -24,6 +28,16 @@ final class User implements UserInterface
 
     #[ORM\Column(name: 'subject', length: 255)]
     private string $subject;
+
+    #[ORM\Column(name: 'status', length: 16, options: ['default' => self::STATUS_ACTIVE])]
+    private string $status = self::STATUS_ACTIVE;
+
+    #[ORM\Column(name: 'session_version', type: Types::INTEGER, options: ['unsigned' => true, 'default' => 1])]
+    private int $sessionVersion = 1;
+
+    private ?string $providerSessionId = null;
+
+    private ?string $sessionBinding = null;
 
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE, precision: 6)]
     private DateTimeImmutable $createdAt;
@@ -52,6 +66,24 @@ final class User implements UserInterface
         $this->updatedAt = $this->createdAt;
     }
 
+    public static function fromIdentityAccount(Uuid $id, string $issuer, string $subject, string $status, int $sessionVersion): self
+    {
+        if (!in_array($status, [self::STATUS_ACTIVE, self::STATUS_SUSPENDED, self::STATUS_REVOKED], true)) {
+            throw new \InvalidArgumentException('The identity account has an unsupported status.');
+        }
+
+        if ($sessionVersion < 1) {
+            throw new \InvalidArgumentException('The identity account session version must be positive.');
+        }
+
+        $user = new self($issuer, $subject);
+        $user->id = $id->toBinary();
+        $user->status = $status;
+        $user->sessionVersion = $sessionVersion;
+
+        return $user;
+    }
+
     public function getId(): Uuid
     {
         return Uuid::fromBinary($this->id);
@@ -65,6 +97,42 @@ final class User implements UserInterface
     public function getSubject(): string
     {
         return $this->subject;
+    }
+
+    public function getStatus(): string
+    {
+        return $this->status;
+    }
+
+    public function getSessionVersion(): int
+    {
+        return $this->sessionVersion;
+    }
+
+    public function getProviderSessionId(): ?string
+    {
+        return $this->providerSessionId;
+    }
+
+    public function getSessionBinding(): ?string
+    {
+        return $this->sessionBinding;
+    }
+
+    public function withProviderSessionId(string $providerSessionId): self
+    {
+        $user = clone $this;
+        $user->providerSessionId = $providerSessionId;
+
+        return $user;
+    }
+
+    public function withSessionBinding(string $sessionBinding): self
+    {
+        $user = clone $this;
+        $user->sessionBinding = $sessionBinding;
+
+        return $user;
     }
 
     public function getRoles(): array

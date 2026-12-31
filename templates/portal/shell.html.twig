@@ -1,0 +1,20 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Mitgliederportal{% endblock %}
+
+{% block stylesheets %}
+    <link rel="stylesheet" href="{{ asset('styles/app.css') }}">
+{% endblock %}
+
+{% block body %}
+    <div class="portal-shell">
+        <a class="portal-skip-link" href="#main-content">Zum Inhalt springen</a>
+        <header class="portal-header">
+            <p class="dashboard-eyebrow">Vereinsverwaltung</p>
+            <h1>Mitgliederportal</h1>
+        </header>
+        <main class="portal-main" id="main-content">
+            {% block portal_content %}{% endblock %}
+        </main>
+    </div>
+{% endblock %}

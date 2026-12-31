@@ -114,16 +114,27 @@ final class CreateAdminUserCommand extends Command
                     'updated_at' => $timestamp,
                 ]);
 
-                $existingAccountId = $connection->fetchOne('SELECT id FROM identity_account WHERE issuer = ? AND subject = ?', [$issuer, $subject]);
-                if ($existingAccountId === false) {
+                $existingAccount = $connection->fetchAssociative(
+                    'SELECT id, issuer, subject FROM identity_account WHERE issuer = ? AND subject = ?',
+                    [$issuer, $subject],
+                );
+                if ($existingAccount === false) {
                     $user = new User($issuer, $subject, $now);
                     $entityManager->persist($user);
                     $entityManager->flush();
                     $accountId = $user->getId();
-                } elseif (is_string($existingAccountId)) {
-                    $accountId = Uuid::fromBinary($existingAccountId);
                 } else {
-                    throw new RuntimeException('The existing OIDC account identifier has an unexpected database representation.');
+                    if ($existingAccount['issuer'] !== $issuer || $existingAccount['subject'] !== $subject) {
+                        throw new RuntimeException(
+                            'An existing OIDC account matches only because of the database collation; refusing to grant a role to a different identity.',
+                        );
+                    }
+
+                    if (!is_string($existingAccount['id'])) {
+                        throw new RuntimeException('The existing OIDC account identifier has an unexpected database representation.');
+                    }
+
+                    $accountId = Uuid::fromBinary($existingAccount['id']);
                 }
 
                 $connection->insert('tenant_account', [

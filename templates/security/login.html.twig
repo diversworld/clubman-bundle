@@ -17,18 +17,28 @@
                 <p role="alert">{{ error.messageKey|trans(error.messageData, 'security') }}</p>
             {% endif %}
 
-            <form method="post" action="{{ path('app_login') }}">
-                <div>
-                    <label for="username">Benutzername</label>
-                    <input id="username" name="_username" value="{{ last_username }}" required autofocus autocomplete="username">
-                </div>
-                <div>
-                    <label for="password">Passwort</label>
-                    <input id="password" name="_password" type="password" required autocomplete="current-password">
-                </div>
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
-                <button type="submit">Anmelden</button>
-            </form>
+            {% if showPasswordForm %}
+                <form method="post" action="{{ path('app_login') }}">
+                    <div>
+                        <label for="username">Benutzername</label>
+                        <input id="username" name="_username" value="{{ last_username }}" required autofocus autocomplete="username">
+                    </div>
+                    <div>
+                        <label for="password">Passwort</label>
+                        <input id="password" name="_password" type="password" required autocomplete="current-password">
+                    </div>
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+                    <button type="submit">Anmelden</button>
+                </form>
+            {% endif %}
+
+            {% if oidcEnabled %}
+                <p><a href="{{ path('app_oidc_login') }}">Mit dem konfigurierten Identitätsanbieter anmelden</a></p>
+            {% endif %}
+
+            {% if not oidcEnabled and not showPasswordForm %}
+                <p role="alert">Die Anmeldung ist noch nicht konfiguriert.</p>
+            {% endif %}
         {% endif %}
     </main>
 {% endblock %}

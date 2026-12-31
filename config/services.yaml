@@ -7,17 +7,62 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    app.oidc.default_false: false
+    app.oidc.default_empty: ''
+    app.oidc.default_auth_method: client_secret_basic
 
 services:
     # default configuration for services in *this* file
     _defaults:
         autowire: true      # Automatically injects dependencies in your services.
-        autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
+        autoconfigure: true # Automatically registers services as commands, event subscribers, etc.
+
+    _instanceof:
+        App\Shared\Outbox\Application\OutboxJobHandler:
+            tags: ['app.outbox_job_handler']
 
     # makes classes in src/ available to be used as services
     # this creates a service per class whose id is the fully-qualified class name
     App\:
         resource: '../src/'
+
+    App\Shared\Outbox\Application\OutboxJobHandlerRegistry:
+        arguments:
+            $handlers: !tagged_iterator app.outbox_job_handler
+
+    App\Shared\Outbox\Application\OutboxJobAuthorizerInterface: '@App\Shared\Outbox\Application\OutboxJobAuthorizer'
+
+    App\Identity\Infrastructure\Security\OidcConfiguration:
+        arguments:
+            $enabled: '%env(bool:default:app.oidc.default_false:OIDC_ENABLED)%'
+            $issuer: '%env(default:app.oidc.default_empty:OIDC_ISSUER)%'
+            $clientId: '%env(default:app.oidc.default_empty:OIDC_CLIENT_ID)%'
+            $clientSecret: '%env(default:app.oidc.default_empty:OIDC_CLIENT_SECRET)%'
+            $redirectUri: '%env(default:app.oidc.default_empty:OIDC_REDIRECT_URI)%'
+            $postLogoutRedirectUri: '%env(default:app.oidc.default_empty:OIDC_POST_LOGOUT_REDIRECT_URI)%'
+            $tokenEndpointAuthMethod: '%env(default:app.oidc.default_auth_method:OIDC_TOKEN_ENDPOINT_AUTH_METHOD)%'
+
+    App\Identity\Infrastructure\Session\OidcApplicationSessionRegistry:
+        arguments:
+            $sessionBindingKey: '%kernel.secret%'
+
+    App\Identity\Infrastructure\Security\OidcClaimsPolicy:
+        arguments:
+            $issuer: '%env(default:app.oidc.default_empty:OIDC_ISSUER)%'
+            $clientId: '%env(default:app.oidc.default_empty:OIDC_CLIENT_ID)%'
+
+    App\Identity\Infrastructure\Security\OidcProviderClient: '@App\Identity\Infrastructure\Security\FacileOidcProviderClient'
+
+    App\Identity\Infrastructure\Security\FacileOidcProviderClient:
+        arguments:
+            $httpClient: '@app.oidc.http_client'
+            $cachePool: '@cache.app'
+
+    app.oidc.http_client:
+        class: Symfony\Contracts\HttpClient\HttpClientInterface
+        factory: ['Symfony\Component\HttpClient\HttpClient', 'create']
+        arguments:
+            - { max_redirects: 0, timeout: 5 }
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones

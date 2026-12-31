@@ -22,6 +22,8 @@ final class TenantTestData
             'id' => $user->getId()->toBinary(),
             'issuer' => $user->getIssuer(),
             'subject' => $user->getSubject(),
+            'status' => User::STATUS_ACTIVE,
+            'session_version' => 1,
             'created_at' => $timestamp,
             'updated_at' => $timestamp,
         ]);

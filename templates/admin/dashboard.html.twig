@@ -3,5 +3,21 @@
 {% block content_title %}Vereinsübersicht{% endblock %}
 
 {% block main %}
-    <p>Die Verwaltungsoberfläche wird schrittweise um freigegebene Vereinsfunktionen erweitert.</p>
+    <section class="dashboard-hero" aria-labelledby="dashboard-heading">
+        <p class="dashboard-eyebrow">Aktiver Verein</p>
+        <h2 id="dashboard-heading">{{ tenant.name }}</h2>
+        <p>Willkommen in der Vereinsverwaltung. Die Übersicht zeigt nur Bereiche, die für diesen Verein freigegeben sind.</p>
+    </section>
+
+    <section class="dashboard-grid" aria-label="Vereinsstatus">
+        <article class="dashboard-card">
+            <h2>Vereinszugriff</h2>
+            <p>Deine Vereinsmitgliedschaft und Verwaltungsrolle sind für diese Anfrage bestätigt.</p>
+            <span class="dashboard-status"><span aria-hidden="true"></span> Zugriff aktiv</span>
+        </article>
+        <article class="dashboard-card dashboard-card-muted">
+            <h2>Weitere Bereiche</h2>
+            <p>Funktionen erscheinen hier erst, wenn sie fachlich eingerichtet und für dich freigegeben sind.</p>
+        </article>
+    </section>
 {% endblock %}

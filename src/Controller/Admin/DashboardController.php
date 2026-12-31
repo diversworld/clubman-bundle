@@ -6,6 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Shared\Tenant\Application\TenantContextResolver;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminDashboard;
+use EasyCorp\Bundle\EasyAdminBundle\Config\Assets;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Dashboard;
 use EasyCorp\Bundle\EasyAdminBundle\Config\MenuItem;
 use EasyCorp\Bundle\EasyAdminBundle\Config\UserMenu;
@@ -37,15 +38,24 @@ final class DashboardController extends AbstractDashboardController
             ->setTranslationDomain('messages');
     }
 
+    public function configureAssets(): Assets
+    {
+        return Assets::new()->addCssFile('styles/app.css');
+    }
+
     public function index(): Response
     {
         $clubId = $this->requestStack->getCurrentRequest()?->attributes->get('clubId');
         $user = $this->getUser();
-        if (!is_string($clubId) || !($user instanceof UserInterface) || $this->tenantContextResolver->resolveForClub($clubId, $user) === null) {
+        if (!is_string($clubId) || !($user instanceof UserInterface)) {
+            throw new AccessDeniedException();
+        }
+        $tenant = $this->tenantContextResolver->resolveForClub($clubId, $user);
+        if ($tenant === null) {
             throw new AccessDeniedException();
         }
 
-        return $this->render('admin/dashboard.html.twig');
+        return $this->render('admin/dashboard.html.twig', ['tenant' => $tenant]);
     }
 
     public function configureMenuItems(): iterable

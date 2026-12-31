@@ -6,6 +6,7 @@ namespace App\Tests\Identity;
 
 use App\Identity\Domain\User;
 use App\Identity\Infrastructure\Console\CreateAdminUserCommand;
+use App\Tests\Support\TenantTestData;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -15,6 +16,52 @@ use UnexpectedValueException;
 
 final class CreateAdminUserCommandTest extends KernelTestCase
 {
+    public function testReusesOnlyTheByteExactExistingIdentity(): void
+    {
+        self::bootKernel();
+        $connection = self::getContainer()->get(Connection::class);
+        if (!$connection instanceof Connection) {
+            throw new UnexpectedValueException('The Doctrine connection service has an unexpected type.');
+        }
+
+        $connection->beginTransaction();
+
+        try {
+            $existingUser = TenantTestData::createIdentity($connection);
+            $slug = 'synthetic-' . bin2hex(random_bytes(5));
+            $command = self::getContainer()->get(CreateAdminUserCommand::class);
+            if (!$command instanceof CreateAdminUserCommand) {
+                throw new UnexpectedValueException('The admin bootstrap command service has an unexpected type.');
+            }
+
+            $tester = new CommandTester($command);
+            $exitCode = $tester->execute([
+                '--tenant-name' => 'Exaktes Identitätskonto',
+                '--tenant-slug' => $slug,
+                '--issuer' => $existingUser->getIssuer(),
+                '--subject' => $existingUser->getSubject(),
+            ]);
+
+            self::assertSame(Command::SUCCESS, $exitCode, $tester->getDisplay());
+            $grant = $connection->fetchAssociative(<<<'SQL'
+                SELECT membership.account_id, role.role_code
+                FROM tenant_account_role role
+                INNER JOIN tenant_account membership
+                    ON membership.tenant_id = role.tenant_id AND membership.account_id = role.account_id
+                INNER JOIN tenant ON tenant.id = membership.tenant_id
+                WHERE tenant.slug = ?
+                SQL, [$slug]);
+
+            self::assertIsArray($grant);
+            self::assertSame($existingUser->getId()->toBinary(), $grant['account_id']);
+            self::assertSame('club_admin', $grant['role_code']);
+        } finally {
+            if ($connection->isTransactionActive()) {
+                $connection->rollBack();
+            }
+        }
+    }
+
     public function testCreatesOidcAccountAndTenantScopedAdminGrant(): void
     {
         self::bootKernel();
@@ -77,6 +124,42 @@ final class CreateAdminUserCommandTest extends KernelTestCase
             self::assertSame(['ROLE_USER'], $user->getRoles());
         } finally {
             $connection->rollBack();
+        }
+    }
+
+    public function testRejectsCollationEquivalentSubjectAndRollsBackTenantCreation(): void
+    {
+        self::bootKernel();
+        $connection = self::getContainer()->get(Connection::class);
+        if (!$connection instanceof Connection) {
+            throw new UnexpectedValueException('The Doctrine connection service has an unexpected type.');
+        }
+
+        $connection->beginTransaction();
+
+        try {
+            $existingUser = TenantTestData::createIdentity($connection);
+            $slug = 'synthetic-' . bin2hex(random_bytes(5));
+            $command = self::getContainer()->get(CreateAdminUserCommand::class);
+            if (!$command instanceof CreateAdminUserCommand) {
+                throw new UnexpectedValueException('The admin bootstrap command service has an unexpected type.');
+            }
+
+            $tester = new CommandTester($command);
+            $exitCode = $tester->execute([
+                '--tenant-name' => 'Falscher Subject-Test',
+                '--tenant-slug' => $slug,
+                '--issuer' => $existingUser->getIssuer(),
+                '--subject' => $existingUser->getSubject() . ' ',
+            ]);
+
+            self::assertSame(Command::FAILURE, $exitCode, $tester->getDisplay());
+            self::assertStringContainsString('matches only because of the database collation', $tester->getDisplay());
+            self::assertFalse($connection->fetchOne('SELECT 1 FROM tenant WHERE slug = ?', [$slug]));
+        } finally {
+            if ($connection->isTransactionActive()) {
+                $connection->rollBack();
+            }
         }
     }
 }
