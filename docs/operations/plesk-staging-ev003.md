@@ -1,13 +1,13 @@
 # Plesk-Staging `clubman.diversworld.eu` — EV-003
 
-**Status:** Vorbereitungs- und Betreibercheckliste. Die Anwendung ist nach Angabe des Betreibers noch nicht auf Plesk installiert. Es wurden keine Plesk-Einstellungen, Datenbank oder Auth0-Konfiguration geändert. Eine externe Nur-Lese-TLS-Prüfung ergab DNS-Auflösung auf `91.203.111.14`, aber ein nicht zum Host passendes Zertifikat (siehe unten). Diese Checkliste ist keine Produktionsfreigabe.
+**Status:** Betreibercheckliste, keine Produktionsfreigabe. Die bereitgestellte Plesk-CLI-Ausgabe zeigt Commit `62e9a3c` mit lokalen Änderungen an `.env`, `composer.lock` und `config/reference.php`. Der spätere OIDC-Flow ist in diesem Checkout nicht nachgewiesen. Keine Plesk-Einstellungen oder Datenbanken wurden durch diese Arbeit geändert.
 
 ## Erforderliche Aktionen im Plesk-Konto
 
 1. **Domain, DNS und TLS prüfen**
    - `clubman.diversworld.eu` als Subdomain/Domain dem richtigen Plesk-Abonnement zuordnen und A-/AAAA-Einträge auf den tatsächlichen Hosting-Endpunkt zeigen lassen.
    - Ein gültiges öffentliches TLS-Zertifikat für genau `clubman.diversworld.eu` ausstellen/zuordnen. HTTPS-Aufruf, Zertifikatskette und automatische Erneuerung prüfen, bevor Auth0 auf den Host zeigt.
-   - Beobachtung am 31.12.2026: `clubman.diversworld.eu` löste auf `91.203.111.14` auf. Der SNI-Aufruf lieferte ein Zertifikat mit SAN `*.configcenter.info`, `configcenter.info` und `www.configcenter.info`; verifiziertes HTTPS scheiterte mit curl-Fehler 60 (Hostname stimmt nicht überein). Vor jedem Auth0-Callback oder Staging-Login muss Plesk/der Hostingprovider die richtige Domainzuordnung und ein gültiges Zertifikat samt automatischer Erneuerung einrichten. Die IP muss der Betreiber mit dem tatsächlichen Plesk-Hosting-Endpunkt abgleichen; die Auflösung allein bestätigt keine Domainkontrolle.
+   - Die vom Auftraggeber später geteilte `curl`-Ausgabe bestätigt ein gültiges Zertifikat mit passendem SAN `*.diversworld.eu`, Ablauf am 06.02.2027. Die automatische Erneuerung ist noch nicht nachgewiesen. Ein früherer Fehler wegen falschen Zertifikats ist damit überholt.
 
 2. **PHP und Webroot konfigurieren**
    - Für Web-FPM und CLI PHP 8.4 aktivieren und abgleichen (`php -v`, `php -m`). Mindestens die Composer-Plattformanforderungen `ctype`, `iconv`, `PDO` und `pdo_mysql` müssen vorhanden sein; anschließend auf dem Zielserver `composer check-platform-reqs --no-dev` ausführen.
@@ -15,12 +15,13 @@
    - Apache-/Nginx-Plesk-Routing muss Anfragen an `public/index.php` weiterreichen; PHP-Dateien dürfen nicht als Download ausgeliefert werden. Verifizieren, dass direkte Zugriffe auf `.env.local`, `composer.json` und `vendor/` nicht öffentlich möglich sind.
 
 3. **Separates Staging-Datenbankschema anlegen**
-   - Für Staging eine eigene MariaDB-Datenbank und einen minimal berechtigten DB-Benutzer anlegen. Nicht die lokale DDEV-Datenbank und nicht ein bestehendes Produktivschema verwenden.
-   - Auf Plesk die tatsächliche Version mit `SELECT VERSION(), DATABASE();` feststellen. `config/packages/doctrine.yaml` setzt derzeit `mariadb-11.8.9`; wenn der Hostingserver eine andere MariaDB-Version bereitstellt, vor Deployment die Doctrine-Version gezielt auf die bestätigte Version anpassen und in DDEV testen. PostgreSQL ist ausgeschlossen.
-   - Vor der ersten Migration Datenbankname und leeres/isoliertes Schema bestätigen. Bei bereits vorhandenen Tabellen anhalten und erst Herkunft, Backup und Migrationsreview klären. Keine Fixtures oder Schema-Resets auf Nutzdaten anwenden.
+   - Der Auftraggeber wählt für dieses Hosting MySQL/Percona. Die eingereichte Diagnose nennt Percona Server `8.0.26-16` bei `DATABASE() = information_schema`; dies ist ein Systemkatalog und kein Anwendungsschema. Die vorherige MySQL-`5.7.44`-Verbindung meldete sieben Tabellen und bleibt unverändert.
+   - Für die Kompatibilitätsprüfung ein ausdrücklich nur für synthetische Tests zugeordnetes MySQL-8-Schema und einen separaten, möglichst eingeschränkt berechtigten Benutzer verwenden; ein weiteres getrenntes Schema ist für Staging nötig. Vor Schreibzugriff Version, Host, `DATABASE()` und Bestand prüfen. Das bisherige Schema nicht umstellen, migrieren oder löschen.
+   - Die Installation wählt den Server über die geschützte `DATABASE_URL`; Doctrine erkennt die Serverversion automatisch oder verwendet einen explizit in der URL angegebenen Wert. Die flexible Konfiguration belegt keine Kompatibilität der Migrationen und SQL-Abfragen. MySQL-/Percona-Migrationen, Constraint- und Integrationstests müssen vor einer Staging-Freigabe in der isolierten Testdatenbank bestehen. Der MariaDB-DDEV-Testguard ist hierfür nicht geeignet und darf nicht auf ein unbekanntes Remoteziel umgebogen werden.
+   - Bei vorhandenen Tabellen anhalten und erst Herkunft, Backup und Migrationsreview klären. Keine Fixtures oder Schema-Resets auf Nutzdaten anwenden; `information_schema` nie als Ziel verwenden.
 
 4. **Quellen sicher bereitstellen und Umgebungswerte setzen**
-   - Einen freigegebenen Commit/Release der Anwendung ins private Anwendungsverzeichnis deployen. Keine lokalen `.env.local`, Cache-, Log- oder Testdaten vom Entwicklungsrechner kopieren.
+   - Einen geprüften und freigegebenen Commit/Release der Anwendung ins private Anwendungsverzeichnis deployen. Der diagnostizierte Checkout `62e9a3c` enthält den späteren OIDC-Code nicht; lokale Änderungen müssen zuvor gesichert und einzeln überprüft werden. Kein blindes `git pull` oder Überschreiben. Keine lokalen `.env.local`, Cache-, Log- oder Testdaten vom Entwicklungsrechner kopieren.
    - `APP_ENV=prod`, `APP_DEBUG=0`, ein eindeutiges zufälliges `APP_SECRET` und eine `DATABASE_URL` mit den vom Plesk-Provider mitgeteilten DB-Parametern als geschützte PHP-FPM-/CLI-Umgebungsvariablen oder in einer Datei außerhalb des Webroots setzen. Zugangsdaten URL-kodieren und nie in Git, Tickets oder Logs schreiben.
    - OIDC für diesen Auth0-Staging-Client erst nach abgeschlossener HTTPS-/Callback-Konfiguration aktivieren:
 
@@ -52,17 +53,17 @@
      php bin/console doctrine:migrations:status --env=prod
      ```
 
-   - Vor `doctrine:migrations:migrate --env=prod --no-interaction` das Ziel nochmals prüfen und ein Backup erstellen. Migration nur auf der bestätigten, dedizierten Staging-Datenbank nach Review anwenden. Danach `php bin/console lint:container --env=prod`, `php bin/console asset-map:compile --env=prod` und `php bin/console cache:warmup --env=prod` ausführen.
-   - Erst nach der Migration einen Vereinsadmin mit dem tatsächlichen Auth0-`sub` und exakten Issuer provisionieren (`php bin/console app:user:create-admin ...`). Issuer/Subject nicht aus einer Client-ID ableiten; keine Rollen aus Auth0-Claims übernehmen.
+   - Keine Migration auf MySQL ausführen, bevor die gesonderte Kompatibilitätsprüfung bestanden ist. Anschließend vor einer Staging-Migration das Ziel nochmals prüfen, den Bestand sichern und DDL/Backup/Restore prüfen; nur auf der ausdrücklich zugeordneten Datenbank nach Freigabe ausführen. Danach `php bin/console lint:container --env=prod`, `php bin/console asset-map:compile --env=prod` und `php bin/console cache:warmup --env=prod` ausführen.
+   - Der Auftraggeber meldet einen bereits angelegten Auth0-Tenant-Admin. Das Schema, in dem der Befehl ausgeführt wurde, ist nicht nachgewiesen; keine erneute Provisionierung ohne vorherige Prüfung. Issuer/Subject nicht aus einer Client-ID ableiten; keine Rollen aus Auth0-Claims übernehmen.
 
 7. **Staging-Abnahme**
-   - `https://clubman.diversworld.eu/health/live` und `/health/ready` prüfen; Readiness muss Datenbankverbindung und korrektes Schema bestätigen. Anmeldung, Logout, Rückleitung nach Login sowie fehlende/falsche `state`, abgelaufene Anmeldung und nicht provisionierte Identität mit synthetischen Konten testen.
+   - `https://clubman.diversworld.eu/health/live` und `/health/ready` prüfen; Readiness bestätigt die Verbindung, nicht das korrekte Schema oder den Migrationsstand. Diese separat lesend prüfen. Anmeldung, Logout, Rückleitung nach Login sowie fehlende/falsche `state`, abgelaufene Anmeldung und nicht provisionierte Identität mit synthetischen Konten testen.
    - Back-Channel Logout mit einer echten Test-Provider-Sitzung auslösen und im selben Konto die Ablehnung der bestehenden Anwendungssitzung bei deren nächster Anfrage bestätigen. Ebenso Replay und eine zweite, nicht abgemeldete Sitzung prüfen. Keine echten Mitgliederdaten verwenden.
    - Webserver-/PHP-Logs auf Secrets, Tokens und personenbezogene Inhalte prüfen. Fehlerhafte Callback-Zustellung muss sichtbar alarmiert werden; Back-Channel-Zustellung ist kein Ersatz für lokale Identitätssperre.
 
 ## Was für EV-003 noch offen ist
 
-- Kein Plesk-Zugriff wurde bereitgestellt; Quellen sind dort noch nicht vorhanden. DNS löst auf `91.203.111.14`, aber das aktuell präsentierte Zertifikat passt nicht zum Host und verhindert verifiziertes HTTPS. Installation, tatsächliche Plesk-Domainzuordnung, Datenbankversion/-schema, PHP-FPM/CLI, Auth0-Client und öffentlicher End-to-End-Login sind nicht verifiziert.
+- Es besteht kein direkter Plesk-Zugriff. Betreiberangaben bestätigen ein passendes Zertifikat, den älteren Checkout und ein Auth0-Konto; der neuere OIDC-Stand, ein ausschließlich zugeordnetes Percona-Test-/Staging-Schema, PHP-FPM-Konfiguration, geschützter Staging-Zugriff und öffentlicher End-to-End-Login sind nicht unabhängig verifiziert.
 - Der aktuelle Code unterstützt OIDC, aber keine produktive lokale Passwort-/TOTP-Anmeldung samt sicherer MFA-Ersteinrichtung und Recovery. Eine installationsweite Auswahl zwischen lokalem MFA und OIDC ist daher noch keine fertige Funktion.
 - Allgemeine rollen-/scopebasierte Voter, Widerruf/Reaktivierung über einen autorisierten Betriebsprozess und Security-/Browser-Abnahme stehen ebenfalls aus. Die lokale Symfony-/DDEV-Testsuite belegt diese produktiven Freigaben nicht.
 
