@@ -154,7 +154,7 @@ final class CreateAdminUserCommandTest extends KernelTestCase
             ]);
 
             self::assertSame(Command::FAILURE, $exitCode, $tester->getDisplay());
-            self::assertStringContainsString('matches only because of the database collation', $tester->getDisplay());
+            self::assertMatchesRegularExpression('/matches only because of the database\s+collation/', $tester->getDisplay());
             self::assertFalse($connection->fetchOne('SELECT 1 FROM tenant WHERE slug = ?', [$slug]));
         } finally {
             if ($connection->isTransactionActive()) {

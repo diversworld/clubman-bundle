@@ -53,7 +53,7 @@ final class Version20261230152900 extends AbstractMigration
     {
         $trainerRoles = (int) $this->connection->fetchOne("SELECT COUNT(*) FROM tenant_account_role WHERE role_code = 'trainer'");
         if ($trainerRoles > 0) {
-            $this->throwIrreversibleMigration('Trainer roles exist; remove them explicitly before reverting the scope migration.');
+            $this->throwIrreversibleMigrationException('Trainer roles exist; remove them explicitly before reverting the scope migration.');
         }
 
         $this->addSql('DROP TABLE tenant_account_role_scope');
