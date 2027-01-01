@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\DBAL\Platforms\MySQL80Platform;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -31,7 +32,7 @@ final class DoctrinePlatformDetectionTest extends KernelTestCase
         self::assertInstanceOf(MySQL80Platform::class, $connection->getDatabasePlatform());
     }
 
-    public function testDdevConnectionDetectsItsMariaDbPlatformFromTheServer(): void
+    public function testConfiguredTestConnectionDetectsItsPlatformFromTheServer(): void
     {
         $url = $_SERVER['MARIADB_TEST_URL'] ?? $_ENV['MARIADB_TEST_URL'] ?? getenv('MARIADB_TEST_URL');
         if (!is_string($url) || $url === '') {
@@ -43,9 +44,22 @@ final class DoctrinePlatformDetectionTest extends KernelTestCase
         $detectedConnection = DriverManager::getConnection($parameters);
 
         try {
-            self::assertStringContainsString('mariadb', strtolower((string) $detectedConnection->fetchOne('SELECT VERSION()')));
-            self::assertSame('test', $detectedConnection->fetchOne('SELECT DATABASE()'));
-            self::assertInstanceOf(MariaDBPlatform::class, $detectedConnection->getDatabasePlatform());
+            $version = strtolower((string) $detectedConnection->fetchOne('SELECT VERSION()'));
+            $serverComment = strtolower((string) $detectedConnection->fetchOne('SELECT @@version_comment'));
+            $expectedSchema = $_SERVER['EXPECTED_TEST_SCHEMA'] ?? $_ENV['EXPECTED_TEST_SCHEMA'] ?? 'test';
+
+            self::assertSame($expectedSchema, $detectedConnection->fetchOne('SELECT DATABASE()'));
+
+            if (str_contains($version, 'mariadb')) {
+                self::assertStringContainsString('mariadb', $serverComment);
+                self::assertInstanceOf(MariaDBPlatform::class, $detectedConnection->getDatabasePlatform());
+            } else {
+                self::assertTrue(
+                    str_contains($serverComment, 'mysql') || str_contains($serverComment, 'percona'),
+                    'Expected a MySQL-compatible server.',
+                );
+                self::assertInstanceOf(AbstractMySQLPlatform::class, $detectedConnection->getDatabasePlatform());
+            }
         } finally {
             $detectedConnection->close();
         }

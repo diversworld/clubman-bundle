@@ -15,8 +15,9 @@ final class ApplyMigrationsForLocalTest extends KernelTestCase
     {
         $kernel = self::bootKernel();
         $connection = self::getContainer()->get(Connection::class);
+        $expectedSchema = $_SERVER['EXPECTED_TEST_SCHEMA'] ?? $_ENV['EXPECTED_TEST_SCHEMA'] ?? 'test';
 
-        self::assertSame('test', $connection->fetchOne('SELECT DATABASE()'));
+        self::assertSame($expectedSchema, $connection->fetchOne('SELECT DATABASE()'));
 
         $application = new Application($kernel);
         $command = $application->find('doctrine:migrations:migrate');

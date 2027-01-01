@@ -32,7 +32,7 @@ DATABASE_URL="mysql://<benutzer>:<passwort>@<host>:<port>/<schema>?charset=utf8m
 # Alternativ: &serverVersion=<tatsächliche-version>, bei MariaDB mit -MariaDB-Suffix.
 ```
 
-`information_schema` ist ein Systemkatalog, keine geeignete Anwendungs- oder Testdatenbank. Vor einem Wechsel stets Ziel, Berechtigungen, bestehende Daten und Backup prüfen; keine Migration auf einer nicht ausdrücklich zugeordneten Datenbank ausführen. Der vorhandene DDEV-Testguard ist weiterhin ausschließlich für das isolierte MariaDB-Schema `test` vorgesehen.
+`information_schema` ist ein Systemkatalog, keine geeignete Anwendungs- oder Testdatenbank. Vor einem Wechsel stets Ziel, Berechtigungen, bestehende Daten und Backup prüfen; keine Migration auf einer nicht ausdrücklich zugeordneten Datenbank ausführen. Der bestehende DDEV-MariaDB-Guard bleibt strikt auf `test`; der separate Percona-Prüflauf ist ausschließlich für das bestätigte Testschema `h20292_clubman_test` über den lokalen SSH-Tunnel vorgesehen.
 
 ## Datenbank, Assets und Tests
 
@@ -47,6 +47,23 @@ ddev exec php bin/console lint:twig templates/
 ddev exec vendor/bin/phpunit
 ddev composer audit
 ```
+
+### Separater Percona-Kompatibilitätslauf
+
+Der Percona-Lauf verändert ausschließlich das ausdrücklich reservierte Testschema `h20292_clubman_test`. Er verlangt den lokalen DDEV-Webcontainer-Tunnel auf `127.0.0.1:13307`, Serverkennung Percona, Benutzer `clubman_test` und ein leeres Schema. Bei falschem Ziel oder vorhandenen Tabellen bricht er ohne Löschversuch ab. Für den ersten Lauf den Tunnel in einem Terminal geöffnet lassen und in der gitignorierten `.env.test.local` ausschließlich lokal ergänzen:
+
+```dotenv
+PERCONA_TEST_DATABASE_URL="mysql://clubman_test:<URL-kodiertes-Passwort>@127.0.0.1:13307/h20292_clubman_test?charset=utf8mb4"
+```
+
+Dann im Projektstamm ausführen:
+
+```sh
+ddev exec env APP_ENV=test php bin/ci-test-percona --preflight-only
+ddev exec env APP_ENV=test php bin/ci-test-percona
+```
+
+Der Guard prüft zuerst URL-Ziel, `DATABASE()`, Percona-Serverkennung und Tabellenzahl; erst bei null Tabellen führt er Migrationen und PHPUnit aus. Migrationen auf MySQL sind nicht notwendigerweise transaktional. Bei einem Fehler nichts löschen oder erneut initialisieren; erst das Testschema und den Migrationsstand lesend prüfen. Für eine Wiederholung nach der ersten Migration ist eine gesonderte Prüfung des bestehenden Schemas nötig. Keine Anwendungs- oder Plesk-Datenbank verwenden.
 
 Das Anwendungsschema `db` nicht migrieren. Migrationen nutzen die echte DDEV-MariaDB, nicht SQLite. `doctrine:schema:update --force` ist kein unterstützter Setup-Schritt. Für einen begrenzten Integrationslauf im zuvor verifizierten Testschema stehen Relay, Worker und Statusabfrage bereit; diese Befehle enthalten keine registrierten fachlichen Handler und sind keine Freigabe für produktive Worker:
 
@@ -69,7 +86,7 @@ ddev exec env APP_ENV=test php bin/console messenger:consume async --time-limit=
 - **EV-003 – In Arbeit, nicht produktionsfreigegeben:** `OrganizationUnitScopeResolver` prüft pro Anfrage aktive Mitgliedschaft, Trainerrolle, Vereinszeitzone und aktuell gültigen Organisationseinheiten-Scope. `GET /api/v1/clubs/{clubId}/organization-units` liefert ausschließlich zugewiesene Einheiten; der Trainer-Scope bleibt ein begrenzter Use Case und ersetzt keinen allgemeinen Voter-/Permission-Service.
 - Der OIDC-Authorization-Code-Flow verwendet `state`, `nonce`, PKCE `S256` und einmalig verwendbare, fünf Minuten gültige Anfragen. `facile-it/php-openid-client` und der Jose-Verifier prüfen Discovery, TLS-Endpunkte, ID-Token-Signatur/JWKS und Issuer; die Anwendungs-Policy prüft `aud`/`azp`, `exp`, `iat`, `nonce`, `sub`, `sid` sowie zwingend `amr=mfa`. Es werden keine Providerrollen aus Claims übernommen; das Konto muss vorher exakt per Issuer-/Subject-Paar provisioniert sein.
 - Auth0-Back-Channel-Logout wird nur akzeptiert, wenn Discovery `backchannel_logout_supported` und `backchannel_logout_session_supported` meldet. Der Endpoint prüft signierte Logout-Tokens, exakten Issuer/Audience, Zeitfenster, `jti`, `sid`, `sub`, das leere Logout-Eventobjekt und das Fehlen von `nonce`; JTI-/SID-Tombstones schützen vor Replay und nachträglicher Sessionregistrierung. `sid` wird mit einem HMAC der lokalen Symfony-Session verknüpft; beim nächsten Request wird nur diese App-Session verweigert. Der Front-Channel-Logout verwendet `logout_hint` und die erlaubte Logout-URL.
-- Auf `https://clubman.diversworld.eu` war laut bereitgestellter SSH-Ausgabe Commit `62e9a3c` installiert; er enthält noch nicht den späteren OIDC-Flow. Die vom Auftraggeber geteilte TLS-Ausgabe bestätigt ein gültiges Zertifikat für `*.diversworld.eu`. Die frühere Verbindung nutzte MySQL `5.7.44` mit sieben Tabellen; der neu eingerichtete Server meldet Percona `8.0.26-16`. Der Auftraggeber bestätigte `h20292_clubman_test` ausschließlich für synthetische Tests; eine lesende Katalogabfrage zeigte dort null sichtbare Tabellen. Eine tatsächliche Testverbindung, Migrationen und MySQL-Kompatibilität sind noch nicht nachgewiesen. Auth0 ist laut Auftraggeber eingerichtet und ein Tenant-Admin provisioniert; die ausführende Datenbank des Befehls ist nicht nachgewiesen. Keine erneute Provisionierung ohne Zielprüfung. Betreiberaktionen: [`docs/operations/plesk-staging-ev003.md`](docs/operations/plesk-staging-ev003.md). Eine lokale Passwort-/TOTP-Anmeldung samt Recovery existiert nicht.
+- Auf `https://clubman.diversworld.eu` war laut bereitgestellter SSH-Ausgabe Commit `62e9a3c` installiert; er enthält noch nicht den späteren OIDC-Flow. Die vom Auftraggeber geteilte TLS-Ausgabe bestätigt ein gültiges Zertifikat für `*.diversworld.eu`. Die frühere Verbindung nutzte MySQL `5.7.44` mit sieben Tabellen; der neu eingerichtete Server meldet Percona `8.0.26-16`. Der Auftraggeber bestätigte `h20292_clubman_test` ausschließlich für synthetische Tests; eine lesende Katalogabfrage zeigte dort null sichtbare Tabellen. Eine manuelle read-only CLI-Verbindung über den DDEV-SSH-Tunnel wurde bestätigt; die Symfony-/Doctrine-Testverbindung, Migrationen und MySQL-Kompatibilität sind noch nicht nachgewiesen. Auth0 ist laut Auftraggeber eingerichtet und ein Tenant-Admin provisioniert; die ausführende Datenbank des Befehls ist nicht nachgewiesen. Keine erneute Provisionierung ohne Zielprüfung. Betreiberaktionen: [`docs/operations/plesk-staging-ev003.md`](docs/operations/plesk-staging-ev003.md). Eine lokale Passwort-/TOTP-Anmeldung samt Recovery existiert nicht.
 - Verifikation am 31.12.2026: `ddev exec env APP_ENV=test bash bin/ci-test` bestätigte ausschließlich das Testschema `test` bis `Version20261231123000`; 78 PHPUnit-Tests mit 260 Assertions bestanden. Darin enthalten sind synthetische RSA/JWKS-Signaturtests, ungültige Signatur, MFA-/Claim-Negativfälle, exakter `sid`-Widerruf, Replay-Schutz, die Ablehnung einer bereits abgemeldeten `sid` und serialisierte Logout-/Sessionregistrierung. Container-, YAML- und Twig-Lint, PHPStan Level 0, Composer Audit und staged/unstaged `git diff --check` bestanden. Im Anwendungsschema `db` wurde nichts migriert; für diesen Stand gibt es keinen GitHub-Actions-Lauf.
 - Verifikation am 01.01.2027: Nach freigegebenem DDEV-Neustart stimmten Host-/Containerdateien überein. Im Schema `test` mit MariaDB `11.8.9` waren alle Migrationen bis `Version20261231123000` aktuell; der Guard-Lauf bestand mit 82 Tests und 267 Assertions. Drei Tests prüfen die nicht festgelegte Plattform, die MySQL-8-Plattformwahl anhand einer expliziten Versionsangabe ohne Serververbindung sowie die tatsächliche MariaDB-Autodetektion. Das ist kein Percona-Integrationstest. Ein zusätzlicher Test reproduzierte und prüft die Korrektur eines falschen Ausnahmeaufrufs im `down`-Pfad der Trainer-Scope-Migration; keine Rückmigration wurde ausgeführt. Container-/Twig-/YAML-Lint, PHPStan Level 0 (`src`, `migrations`) und Composer Audit bestanden. Das später bestätigte Percona-Testschema wurde dabei nicht verwendet.
 - Das Back-Channel-Feature ist Auth0-seitig laut Hersteller nur für Enterprise-Pläne verfügbar; Auth0 erwartet bei erfolgreicher Zustellung HTTP `200`. Eine Callback-Zustellung, Auth0-MFA-Recovery und der Ende-zu-Ende-Widerruf sind hier nicht abgenommen. **Keine Freigabe für reale Nutzer; EV-003 bleibt in Arbeit.**

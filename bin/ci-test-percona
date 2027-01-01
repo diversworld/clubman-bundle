@@ -1,0 +1,113 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Tools\DsnParser;
+use Symfony\Component\Dotenv\Dotenv;
+use Symfony\Component\Process\Process;
+
+require dirname(__DIR__).'/vendor/autoload.php';
+
+$projectRoot = dirname(__DIR__);
+$appEnv = $_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? getenv('APP_ENV');
+
+if ($appEnv !== 'test') {
+    fwrite(STDERR, "Abbruch: Der Percona-Prüflauf ist nur mit APP_ENV=test erlaubt.\n");
+    exit(1);
+}
+
+(new Dotenv())->bootEnv($projectRoot.'/.env');
+
+$databaseUrl = $_SERVER['PERCONA_TEST_DATABASE_URL']
+    ?? $_ENV['PERCONA_TEST_DATABASE_URL']
+    ?? getenv('PERCONA_TEST_DATABASE_URL');
+
+if (!is_string($databaseUrl) || $databaseUrl === '') {
+    fwrite(STDERR, "Abbruch: PERCONA_TEST_DATABASE_URL fehlt in .env.test.local.\n");
+    exit(1);
+}
+
+try {
+    $parameters = (new DsnParser(['mysql' => 'pdo_mysql']))->parse($databaseUrl);
+} catch (Throwable) {
+    fwrite(STDERR, "Abbruch: PERCONA_TEST_DATABASE_URL ist keine gültige MySQL-URL.\n");
+    exit(1);
+}
+
+if (($parameters['host'] ?? null) !== '127.0.0.1'
+    || (int) ($parameters['port'] ?? 0) !== 13307
+    || ($parameters['dbname'] ?? null) !== 'h20292_clubman_test'
+    || ($parameters['user'] ?? null) !== 'clubman_test'
+    || !is_string($parameters['password'] ?? null)
+    || $parameters['password'] === '') {
+    fwrite(STDERR, "Abbruch: Die URL muss den bestätigten lokalen SSH-Tunnel, Testbenutzer und das Testschema verwenden.\n");
+    exit(1);
+}
+
+try {
+    $connection = DriverManager::getConnection($parameters);
+    $server = $connection->fetchAssociative(
+        'SELECT DATABASE() AS schema_name, VERSION() AS server_version, @@version_comment AS server_comment',
+    );
+    $tableCount = (int) $connection->fetchOne(
+        'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()',
+    );
+    $connection->close();
+} catch (Throwable) {
+    fwrite(STDERR, "Abbruch: Die geschützte Percona-Testverbindung oder die lesende Zielprüfung ist fehlgeschlagen.\n");
+    exit(1);
+}
+
+if (!is_array($server)
+    || $server['schema_name'] !== 'h20292_clubman_test'
+    || !str_contains(strtolower((string) $server['server_comment']), 'percona')) {
+    fwrite(STDERR, "Abbruch: Der Server bestätigt nicht das erwartete Percona-Testziel.\n");
+    exit(1);
+}
+
+if ($tableCount !== 0) {
+    fwrite(STDERR, "Abbruch: Das Percona-Testschema enthält Tabellen; es wurde nichts verändert.\n");
+    exit(1);
+}
+
+printf(
+    "Percona-Testziel bestätigt: %s (%s), Schema %s, 0 Tabellen.\n",
+    $server['server_version'],
+    $server['server_comment'],
+    $server['schema_name'],
+);
+
+if (in_array('--preflight-only', $argv, true)) {
+    fwrite(STDOUT, "Nurprüfung abgeschlossen; es wurden keine Migrationen oder Tests ausgeführt.\n");
+    exit(0);
+}
+
+$processEnvironment = [];
+foreach (array_merge(getenv() ?: [], $_SERVER, $_ENV) as $name => $value) {
+    if (is_string($name) && is_scalar($value)) {
+        $processEnvironment[$name] = (string) $value;
+    }
+}
+$processEnvironment['APP_ENV'] = 'test';
+$processEnvironment['MARIADB_TEST_URL'] = $databaseUrl;
+$processEnvironment['EXPECTED_TEST_SCHEMA'] = 'h20292_clubman_test';
+
+foreach ([
+    [PHP_BINARY, 'bin/console', 'doctrine:migrations:migrate', '--no-interaction', '--allow-no-migration', '--env=test'],
+    [PHP_BINARY, 'vendor/bin/phpunit'],
+] as $command) {
+    $process = new Process($command, $projectRoot, $processEnvironment);
+    $process->run();
+
+    $output = $process->getOutput().$process->getErrorOutput();
+    $output = str_replace($databaseUrl, '[redacted database URL]', $output);
+    $output = preg_replace('~mysql://[^\s"\']+~', 'mysql://[redacted]', $output) ?? $output;
+    fwrite($process->isSuccessful() ? STDOUT : STDERR, $output);
+
+    if (!$process->isSuccessful()) {
+        fwrite(STDERR, "Percona-Prüflauf abgebrochen; das Schema wird nicht zurückgesetzt.\n");
+        exit($process->getExitCode() ?? 1);
+    }
+}
