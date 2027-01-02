@@ -2,9 +2,15 @@
 set -euo pipefail
 
 [[ "${APP_ENV:-}" == test ]] || exit 1
-target=$(php bin/console doctrine:query:sql --no-ansi "SELECT IF(DATABASE() = 'test' AND (VERSION() LIKE '%MariaDB%' OR VERSION() LIKE '8.4.%'), 'verified_test_schema', 'wrong_target') AS target")
+expected_schema="${EXPECTED_TEST_SCHEMA:-test}"
+if [[ ! "$expected_schema" =~ ^test(_[a-z0-9]+)*$ ]]; then
+    printf 'Abbruch: EXPECTED_TEST_SCHEMA muss test oder ein eindeutig benanntes test_<suffix>-Schema sein.\n' >&2
+    exit 1
+fi
+
+target=$(php bin/console dbal:run-sql --no-ansi "SELECT IF(DATABASE() = '$expected_schema' AND (VERSION() LIKE '%MariaDB%' OR VERSION() LIKE '8.4.%'), 'verified_test_schema', 'wrong_target') AS target")
 if [[ ! "$target" =~ [[:space:]]verified_test_schema[[:space:]] ]]; then
-    printf 'Abbruch: Doctrine verwendet weder das isolierte MariaDB- noch das qualifizierte MySQL-8.4-Testschema.\n' >&2
+    printf 'Abbruch: Doctrine verwendet nicht das erwartete isolierte MariaDB- oder qualifizierte MySQL-8.4-Testschema.\n' >&2
     exit 1
 fi
 

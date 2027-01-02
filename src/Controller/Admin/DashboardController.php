@@ -68,21 +68,20 @@ final class DashboardController extends AbstractDashboardController
             throw new \LogicException('The active club ID is missing from the admin request.');
         }
 
-        yield MenuItem::linkToRoute('Übersicht', 'fa fa-home', 'club_admin', ['clubId' => $clubId]);
+        yield MenuItem::linkToUrl('Übersicht', 'fa fa-home', $this->generateUrl('club_admin', ['clubId' => $clubId]));
 
         if ($this->isGranted(TenantAccessVoter::ORGANIZATION_UNITS_ACCESS, $clubId)) {
-            yield MenuItem::linkToRoute(
+            yield MenuItem::linkToUrl(
                 'Meine Organisationseinheiten',
                 'fa fa-sitemap',
-                'club_organization_units',
-                ['clubId' => $clubId],
+                $this->generateUrl('club_organization_units', ['clubId' => $clubId]),
             );
         }
 
-        yield MenuItem::linkToRoute(
+        yield MenuItem::linkToUrl(
             'Vereinsauswahl und Abmeldung',
             'fa fa-exchange',
-            'app_home',
+            $this->generateUrl('app_home'),
         );
     }
 

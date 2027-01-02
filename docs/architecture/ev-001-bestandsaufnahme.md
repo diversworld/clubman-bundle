@@ -1,6 +1,6 @@
 # EV-001 – Bestandsaufnahme und Architekturplan
 
-Ursprüngliche Bestandsaufnahme: 28. Dezember 2026 · Aktualisierung: 31. Dezember 2026
+Ursprüngliche Bestandsaufnahme: 28. Dezember 2026 · Aktualisierung: 2. Januar 2027
 
 ## Anforderungsanalyse und Konflikte
 
@@ -8,7 +8,7 @@ Ursprüngliche Bestandsaufnahme: 28. Dezember 2026 · Aktualisierung: 31. Dezemb
 - Das Pflichtenheft 0.2 und der Backlog legen Symfony/PHP, Doctrine und MariaDB fest. Die Vorgaben dieser Projektanweisung präzisieren Symfony 7.4/PHP 8.4 und verbieten PostgreSQL.
 - EV-001 im Backlog schlägt Nginx/PHP-FPM und Docker vor. Prompt 0.3 priorisiert die vorhandene DDEV-Umgebung; daher bleibt Apache-FPM bestehen und es wurde keine Compose-Datei oder zusätzliche lokale Infrastruktur angelegt. GitHub Actions wurde später gewählt; der vom Auftraggeber geteilte Lauf `#2` für `043bba4` war erfolgreich.
 - Die vorgefundene DDEV-Webserver-Konfiguration ist `apache-fpm`, nicht Nginx. Diese bestehende Konfiguration wurde nicht umgestellt. `public/` ist bereits Document Root.
-- Vor der Korrektur verwendeten Testkonfigurationen einen PostgreSQL-Fallback. `DATABASE_URL` hat keinen PostgreSQL-Standard mehr; im Testmodus verwendet Doctrine `MARIADB_TEST_URL`. `bin/ci-test` prüft `APP_ENV=test`, MariaDB und `DATABASE() = test`, bevor es Migrationen oder PHPUnit ausführt.
+- Vor der Korrektur verwendeten Testkonfigurationen einen PostgreSQL-Fallback. `DATABASE_URL` hat keinen PostgreSQL-Standard mehr; im Testmodus verwendet Doctrine `TEST_DATABASE_URL`. `bin/ci-test` prüft `APP_ENV=test`, das erwartete `test`- beziehungsweise `test_<suffix>`-Schema und MariaDB oder MySQL 8.4, bevor es Migrationen oder PHPUnit ausführt.
 - Das Git-Repository ist auf Branch `main`; GitHub Actions ist als CI-Anbieter eingerichtet. Der erste erfolgreiche Lauf für `043bba4` schließt den CI-Akzeptanzpunkt von EV-001.
 
 ## Tatsächlich geprüfte lokale Umgebung
@@ -20,9 +20,9 @@ Ursprüngliche Bestandsaufnahme: 28. Dezember 2026 · Aktualisierung: 31. Dezemb
 | DDEV | `v1.25.6`; Web- und DB-Dienst laufen |
 | Webserver / Document Root | `apache-fpm` / `public` |
 | PHP im Webcontainer | `8.4.28`; `pdo_mysql`, `intl`, `mbstring`, `openssl`, `sodium`, `xml`, `zip`, `gd` u. a. vorhanden |
-| Datenbank | MariaDB `11.8.9-MariaDB-ubu2404-log`; DDEV-Service `db`; Anwendungsschema `db` |
+| Datenbank | MySQL `8.4.13`; DDEV-Service `db`; Anwendungsschema `db` (in dieser Arbeit nicht verändert) |
 | Datenbestand | Historisch wurden sechs Tabellen lesend erfasst. Eine Read-only-Prüfung am 30.12.2026 zeigte in `db` sieben Migrationen bis `Version20261230170000` sowie die Tabellen `async_job`, `async_outbox` und `messenger_messages` (Erstellungszeit `16:01:34`); Herkunft nicht geklärt. |
-| Testziel | DDEV-Schema `test`, Verbindung vom Webcontainer geprüft; Tests/Migrationen werden explizit dorthin gerichtet. |
+| Testziel | Reguläres DDEV-Schema `test`; zusätzlich frisch migriertes, isoliertes Schema `test_mysql84` für MySQL-8.4-Qualifizierung. |
 | Vorhandene Anwendung | Composer-Projekt, `composer.lock`, `bin/console`, Symfony 7.4.27, Doctrine ORM/DBAL/Migrations, Twig, AssetMapper, UX vorhanden. |
 | DDEV-Konfiguration | Bestehende `.ddev/config.yaml` bewahrt; kein `ddev config` und keine Versionsänderung. Nach Mutagen-Timeouts erfolgte ein vom Auftraggeber freigegebener Neustart; danach synchronisierten die Dateien wieder. |
 
@@ -72,8 +72,8 @@ Damit kann EV-004 und EV-006 nach EV-003, und EV-005 nach EV-002 unabhängig wei
 ## EV-001-Arbeitsstand
 
 - Symfony 7.4 / PHP 8.4 und vorhandene DDEV-Konfiguration bleiben erhalten; `symfony/yaml` wurde für den startfähigen Symfony-Kernel ergänzt. `public/.htaccess` stellt das Apache-Routing zum Frontcontroller bereit; `.ddev/config.yaml` wurde nicht geändert.
-- Doctrine ist für die erkannte MariaDB-Version konfiguriert. PHPUnit verwendet explizit DDEVs isoliertes `test`-Schema.
-- Liveness (`/health/live`) ist datenbankunabhängig; Readiness (`/health/ready`) prüft MariaDB und gibt bei Fehlern nur `503`/`unavailable` zurück.
+- In der ursprünglichen MariaDB-Baseline war Doctrine auf die erkannte MariaDB-Version konfiguriert und PHPUnit auf das DDEV-`test`-Schema gerichtet. Die aktuelle DDEV-MySQL-8.4-Konfiguration und den frischen Testlauf dokumentiert der Nachtrag am Dateiende.
+- Liveness (`/health/live`) ist datenbankunabhängig; Readiness (`/health/ready`) prüft die konfigurierte Datenbankverbindung und gibt bei Fehlern nur `503`/`unavailable` zurück.
 - Versionierte Basismigration und ER-Diagramm/Datenwörterbuch sind dokumentiert; `Version20261228160000` wurde ausschließlich auf `test` ausgeführt. Bei der ersten Prüfung enthielt `db` keine Tabellen; später wurden dort lesend sechs vorhandene Tabellen bestätigt. Das Schema `db` wurde nicht migriert.
 - Verifikation: PHPUnit `4` Tests / `15` Assertions; PHPStan auf vier geänderten PHP-Dateien fehlerfrei; Container- und Twig-Lint erfolgreich; AssetMapper mit `11` Assets kompiliert; `composer audit` ohne Advisories.
 - Historischer Stand dieser Bestandsaufnahme: EV-001 war wegen des damals offenen CI-Providers und PostgreSQL-Testfallbacks noch `In Arbeit`; beide Punkte sind inzwischen behoben.
@@ -108,8 +108,15 @@ Damit kann EV-004 und EV-006 nach EV-003, und EV-005 nach EV-002 unabhängig wei
 
 ### EV-004 bis EV-006 – Betriebs- und Oberflächenarbeit
 
-- EV-004 bleibt vorgeschlagen; Audit und sichere Dateiablage sind nicht umgesetzt.
+- EV-004 ist in Arbeit; der Provisionierungs-Admin-Grant wird innerhalb der Tenant-Transaktion strukturiert auditiert und die Migration wurde auf dem lokalen MySQL-8.4-Testziel frisch angewendet. Vollständige Rollenwechsel-/Widerrufsauditierung, Runtime-DB-Rechte ohne `UPDATE`/`DELETE`, Auditansicht sowie Quarantäne, Scan, privater S3-Adapter und tenantgebundener Download-Voter sind weiterhin offen.
 - EV-005 bleibt in Arbeit. `OutboxRelay` dispatcht fällige Tenant-Jobs an den Doctrine-Messenger-Transport; `OutboxJobProcessor` beansprucht Jobs mit fünfminütiger Lease, prüft aktuelle Actor-Zuordnung sowie handlerbezogene Berechtigung und führt Retry-/Failure-Übergänge aus. `OutboxStatusCommand` liefert aggregierte Jobzahlen, abgelaufene Leases und erneut zuzustellende Jobs. PHPUnit in DDEV: 35 Tests, 156 Assertions; abgedeckt sind Relay, Doppellieferung, Lease-Wiederaufnahme, Retry und Rechte-/Scope-Ablehnung.
 - Für EV-005 fehlt ein konkreter produktiver Fachhandler. Daher sind Wiederholung nach externem Seiteneffekt und fachliche Idempotenz nicht nachgewiesen; „exactly once“ wird nicht behauptet. Es gab keinen echten Versand. Backup-/Restore-Übung sowie freigegebene und gemessene RPO-/RTO-Werte fehlen.
-- EV-006 ist in Arbeit. Das Admin-Dashboard besitzt ein responsives Kartenlayout und sichtbare Fokusgestaltung; für das Portal existiert ein Twig-Shell mit Skip-Link. Die Dashboard-Route ist tenantgebunden serverseitig geschützt. Es fehlen eine nutzbare Portalroute/-navigation, rollenbasierte Modulnavigation und konkrete Turbo-/Stimulus-Interaktionen; 375-px-, Tastatur- und visuelle Browserabnahme wurde nicht ausgeführt. EV-006 bleibt wegen EV-003 offen.
-- Die Änderungen für EV-005/006 liegen nur lokal; ein GitHub-Actions-Lauf für diesen Stand ist noch nicht vorhanden. Die DDEV-Konfiguration blieb unverändert. Das Anwendungsschema `db` enthält die zusätzlichen Migrationen und Outbox-/Messenger-Tabellen mit Zeitstempel `16:01:34`; Herkunft nicht belegt, kein Rollback ausgeführt.
+- EV-006 ist in Arbeit. Das Admin-Dashboard besitzt ein responsives Kartenlayout und sichtbare Fokusgestaltung; für das Portal existiert ein Twig-Shell mit Skip-Link. Die Dashboard-Route ist tenantgebunden serverseitig geschützt. Das Loginlayout wurde bei 375 × 812 CSS-Pixeln visuell geprüft; eine nutzbare Portalroute/-navigation, rollenbasierte Modulnavigation, konkrete Turbo-/Stimulus-Interaktionen und die 375-px-/Tastatur-/Screenreader-Abnahme von Admin und Portal fehlen. EV-006 bleibt wegen EV-003 offen.
+- Die Änderungen für EV-005/006 liegen nur lokal; ein GitHub-Actions-Lauf für diesen Stand ist noch nicht vorhanden. In diesem Arbeitsschritt wurde die DDEV-Konfiguration nicht geändert; eine bereits vorhandene Arbeitsbaumänderung an `.ddev/config.yaml` blieb unberührt. Das Anwendungsschema `db` wurde nicht migriert.
+
+## Nachtrag zur lokalen DDEV-Qualifizierung (02.01.2027)
+
+- Die lokale Verbindung verwendet MySQL `8.4.13`. Das zuvor fehlende `test_mysql84_rehearsal` wurde lesend als nicht vorhanden bestätigt und anschließend leer im bestehenden DDEV-Datenbankdienst angelegt. Das vorhandene DDEV-Konto `db` erhielt schema-lokale Rechte auf `test_mysql84_rehearsal`; Rechte auf `db`, `test` und das bereits vorhandene `test_mysql84` wurden nicht verändert.
+- Der guarded Lauf gegen `test_mysql84_rehearsal` führte alle 11 Migrationen frisch aus (20 SQL-Anweisungen) und bestand anschließend mit 109 PHPUnit-Tests/404 Assertions. `.env.test.local` wurde anschließend auf das reguläre `test` zurückgestellt. Es erfolgte keine Migration gegen Anwendungsschema `db` und kein Zugriff auf das entfernte Percona-Schema.
+- Die Umgebungsdateien sind auf `.env`, `.env.local`, `.env.test` und `.env.test.local` begrenzt; `.env.dev` sowie ungenutzte Legacy-Datenbank-/Mailer-Variablen wurden entfernt. Secrets bleiben in ignorierten lokalen Overrides.
+- EV-003 bleibt offen: keine echte Auth0-E2E-/Back-Channel-Abnahme, keine lokale Passwort-/MFA-Alternative mit Recovery und keine vollständige Rollen-/Scope-Abdeckung. EV-004 bis EV-006 bleiben wegen der in den Ticketnotizen genannten Audit-/Datei-, Worker-/Restore- und Portal-/Browserabnahmen in Arbeit. EV-007 bis EV-014 sind bis zur Release-0-Abnahme nicht begonnen.
