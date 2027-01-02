@@ -44,7 +44,7 @@ final class CreateAdminUserCommandTest extends KernelTestCase
 
             self::assertSame(Command::SUCCESS, $exitCode, $tester->getDisplay());
             $grant = $connection->fetchAssociative(<<<'SQL'
-                SELECT membership.account_id, role.role_code
+                SELECT membership.tenant_id, membership.account_id, role.role_code
                 FROM tenant_account_role role
                 INNER JOIN tenant_account membership
                     ON membership.tenant_id = role.tenant_id AND membership.account_id = role.account_id
@@ -55,6 +55,15 @@ final class CreateAdminUserCommandTest extends KernelTestCase
             self::assertIsArray($grant);
             self::assertSame($existingUser->getId()->toBinary(), $grant['account_id']);
             self::assertSame('club_admin', $grant['role_code']);
+            $audit = $connection->fetchAssociative(
+                'SELECT tenant_id, actor_kind, subject_account_id, action_code, role_code FROM audit_event WHERE tenant_id = ?',
+                [$grant['tenant_id']],
+            );
+            self::assertIsArray($audit);
+            self::assertSame('provisioning', $audit['actor_kind']);
+            self::assertSame($existingUser->getId()->toBinary(), $audit['subject_account_id']);
+            self::assertSame('role.granted', $audit['action_code']);
+            self::assertSame('club_admin', $audit['role_code']);
         } finally {
             if ($connection->isTransactionActive()) {
                 $connection->rollBack();
@@ -94,7 +103,8 @@ final class CreateAdminUserCommandTest extends KernelTestCase
             self::assertStringContainsString('No password was created', $tester->getDisplay());
 
             $grant = $connection->fetchAssociative(<<<'SQL'
-                SELECT tenant.id AS tenant_id, tenant.name AS tenant_name, tenant.slug, role.role_code,
+                SELECT tenant.id AS tenant_id, tenant.name AS tenant_name, tenant.slug,
+                    membership.account_id AS account_id, role.role_code,
                     account.issuer, account.subject, settings.id AS settings_id
                 FROM tenant_account_role role
                 INNER JOIN tenant_account membership
@@ -112,6 +122,17 @@ final class CreateAdminUserCommandTest extends KernelTestCase
             self::assertSame($issuer, $grant['issuer']);
             self::assertSame($subject, $grant['subject']);
             self::assertIsString($grant['settings_id']);
+
+            $audit = $connection->fetchAssociative(
+                'SELECT tenant_id, actor_kind, subject_account_id, action_code, role_code FROM audit_event WHERE tenant_id = ?',
+                [$grant['tenant_id']],
+            );
+            self::assertIsArray($audit);
+            self::assertSame('provisioning', $audit['actor_kind']);
+            self::assertSame($grant['tenant_id'], $audit['tenant_id']);
+            self::assertSame($grant['account_id'], $audit['subject_account_id']);
+            self::assertSame('role.granted', $audit['action_code']);
+            self::assertSame('club_admin', $audit['role_code']);
 
             $entityManager = self::getContainer()->get(EntityManagerInterface::class);
             if (!$entityManager instanceof EntityManagerInterface) {

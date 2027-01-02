@@ -204,6 +204,7 @@
       <path value="$PROJECT_DIR$/vendor/psr-discovery/clock-implementations" />
       <path value="$PROJECT_DIR$/vendor/psr-discovery/cache-implementations" />
       <path value="$PROJECT_DIR$/vendor/psr-discovery/simple-cache-implementations" />
+      <path value="$PROJECT_DIR$/vendor/php-cs-fixer/diff" />
     </include_path>
   </component>
   <component name="PhpInterpreters">

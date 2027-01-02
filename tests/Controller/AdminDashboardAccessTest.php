@@ -21,6 +21,14 @@ final class AdminDashboardAccessTest extends WebTestCase
         self::assertResponseRedirects('/login');
     }
 
+    public function testAnonymousUserCannotOpenOrganizationUnitsPage(): void
+    {
+        $client = static::createClient();
+        $client->request('GET', '/app/v/' . self::CLUB_ID . '/organization-units');
+
+        self::assertResponseRedirects('/login');
+    }
+
     public function testAdminCanOpenDashboard(): void
     {
         $client = static::createClient();

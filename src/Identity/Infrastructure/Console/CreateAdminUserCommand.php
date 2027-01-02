@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Identity\Infrastructure\Console;
 
 use App\Identity\Domain\User;
+use App\Shared\Audit\Application\AuditEventRecorder;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
@@ -22,8 +23,10 @@ final class CreateAdminUserCommand extends Command
 {
     private const ROLE_CODE = 'club_admin';
 
-    public function __construct(private readonly EntityManagerInterface $entityManager)
-    {
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+        private readonly AuditEventRecorder $auditEventRecorder,
+    ) {
         parent::__construct();
     }
 
@@ -158,6 +161,12 @@ final class CreateAdminUserCommand extends Command
                     'created_at' => $timestamp,
                     'updated_at' => $timestamp,
                 ]);
+
+                if (!$accountId instanceof Uuid) {
+                    throw new RuntimeException('The OIDC account was not created or resolved.');
+                }
+
+                $this->auditEventRecorder->recordRoleGrant($tenantId, $accountId, self::ROLE_CODE, $now);
             });
         } catch (RuntimeException $exception) {
             $io->error($exception->getMessage());

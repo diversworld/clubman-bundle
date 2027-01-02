@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Shared\Tenant\Application\TenantContextResolver;
+use App\Shared\Tenant\Security\TenantAccessVoter;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminDashboard;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Assets;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Dashboard;
@@ -47,7 +48,9 @@ final class DashboardController extends AbstractDashboardController
     {
         $clubId = $this->requestStack->getCurrentRequest()?->attributes->get('clubId');
         $user = $this->getUser();
-        if (!is_string($clubId) || !($user instanceof UserInterface)) {
+        if (!is_string($clubId) || !($user instanceof UserInterface)
+            || !$this->isGranted(TenantAccessVoter::TENANT_ADMIN_ACCESS, $clubId)
+        ) {
             throw new AccessDeniedException();
         }
         $tenant = $this->tenantContextResolver->resolveForClub($clubId, $user);
@@ -66,6 +69,21 @@ final class DashboardController extends AbstractDashboardController
         }
 
         yield MenuItem::linkToRoute('Übersicht', 'fa fa-home', 'club_admin', ['clubId' => $clubId]);
+
+        if ($this->isGranted(TenantAccessVoter::ORGANIZATION_UNITS_ACCESS, $clubId)) {
+            yield MenuItem::linkToRoute(
+                'Meine Organisationseinheiten',
+                'fa fa-sitemap',
+                'club_organization_units',
+                ['clubId' => $clubId],
+            );
+        }
+
+        yield MenuItem::linkToRoute(
+            'Vereinsauswahl und Abmeldung',
+            'fa fa-exchange',
+            'app_home',
+        );
     }
 
     public function configureUserMenu(UserInterface $user): UserMenu

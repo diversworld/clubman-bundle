@@ -16,6 +16,12 @@ use App\Identity\Infrastructure\Security\OidcConfiguration;
 
 final class LoginController extends AbstractController
 {
+    #[Route('/', name: 'app_root', methods: ['GET'])]
+    public function home(): RedirectResponse
+    {
+        return $this->redirectToRoute('app_login');
+    }
+
     #[Route('/login', name: 'app_login', methods: ['GET', 'POST'])]
     public function login(AuthenticationUtils $authenticationUtils, OidcConfiguration $configuration): Response
     {

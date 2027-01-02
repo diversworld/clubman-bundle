@@ -6,6 +6,7 @@ namespace App\Organisation\UI\Controller;
 
 use App\Organisation\Infrastructure\DBAL\TenantSettingsRepository;
 use App\Shared\Tenant\Application\TenantContextResolver;
+use App\Shared\Tenant\Security\TenantAccessVoter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
@@ -27,6 +28,10 @@ final class TenantSettingsController extends AbstractController
         $user = $this->getUser();
         if (!$user instanceof UserInterface) {
             return new JsonResponse(['error' => 'authentication_required'], JsonResponse::HTTP_UNAUTHORIZED);
+        }
+
+        if (!$this->isGranted(TenantAccessVoter::TENANT_ADMIN_ACCESS, $clubId)) {
+            return new JsonResponse(['error' => 'access_denied'], JsonResponse::HTTP_FORBIDDEN);
         }
 
         $tenantContext = $tenantContextResolver->resolveForClub($clubId, $user);

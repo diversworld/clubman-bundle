@@ -3,42 +3,47 @@
 {% block title %}Anmeldung · Vereinsverwaltung{% endblock %}
 
 {% block body %}
-    <main>
-        <h1>Anmeldung</h1>
+    <main class="login-page">
+        <section class="login-card" aria-labelledby="login-title">
+            <h1 id="login-title">Anmeldung</h1>
 
-        {% if app.user %}
-            <p>Angemeldet als {{ app.user.userIdentifier }}.</p>
-            <form method="post" action="{{ path('app_logout') }}">
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
-                <button type="submit">Abmelden</button>
-            </form>
-        {% else %}
-            {% if error %}
-                <p role="alert">{{ error.messageKey|trans(error.messageData, 'security') }}</p>
-            {% endif %}
-
-            {% if showPasswordForm %}
-                <form method="post" action="{{ path('app_login') }}">
-                    <div>
-                        <label for="username">Benutzername</label>
-                        <input id="username" name="_username" value="{{ last_username }}" required autofocus autocomplete="username">
-                    </div>
-                    <div>
-                        <label for="password">Passwort</label>
-                        <input id="password" name="_password" type="password" required autocomplete="current-password">
-                    </div>
-                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
-                    <button type="submit">Anmelden</button>
+            {% if app.user %}
+                <p class="login-status">Angemeldet als {{ app.user.userIdentifier }}.</p>
+                <form class="login-form" method="post" action="{{ path('app_logout') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+                    <button class="login-submit" type="submit">Abmelden</button>
                 </form>
-            {% endif %}
+            {% else %}
+                {% if error %}
+                    <p class="login-alert" role="alert">{{ error.messageKey|trans(error.messageData, 'security') }}</p>
+                {% endif %}
 
-            {% if oidcEnabled %}
-                <p><a href="{{ path('app_oidc_login') }}">Mit dem konfigurierten Identitätsanbieter anmelden</a></p>
-            {% endif %}
+                {% if showPasswordForm %}
+                    <form class="login-form" method="post" action="{{ path('app_login') }}">
+                        <div class="login-field">
+                            <label for="username">Benutzername</label>
+                            <input id="username" name="_username" value="{{ last_username }}" required autofocus
+                                   autocomplete="username">
+                        </div>
+                        <div class="login-field">
+                            <label for="password">Passwort</label>
+                            <input id="password" name="_password" type="password" required
+                                   autocomplete="current-password">
+                        </div>
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+                        <button class="login-submit" type="submit">Anmelden</button>
+                    </form>
+                {% endif %}
 
-            {% if not oidcEnabled and not showPasswordForm %}
-                <p role="alert">Die Anmeldung ist noch nicht konfiguriert.</p>
+                {% if oidcEnabled %}
+                    <p class="login-provider"><a href="{{ path('app_oidc_login') }}">Mit dem konfigurierten
+                            Identitätsanbieter anmelden</a></p>
+                {% endif %}
+
+                {% if not oidcEnabled and not showPasswordForm %}
+                    <p class="login-alert" role="alert">Die Anmeldung ist noch nicht konfiguriert.</p>
+                {% endif %}
             {% endif %}
-        {% endif %}
+        </section>
     </main>
 {% endblock %}

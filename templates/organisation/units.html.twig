@@ -1,0 +1,25 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Meine Organisationseinheiten · Vereinsverwaltung{% endblock %}
+
+{% block stylesheets %}
+    <link rel="stylesheet" href="{{ asset('styles/app.css') }}">
+{% endblock %}
+
+{% block body %}
+    <main class="organization-units-page" id="main-content">
+        <a class="portal-skip-link" href="#main-content">Zum Inhalt springen</a>
+        <header class="workspace-header">
+            <p class="dashboard-eyebrow">Trainerzugriff</p>
+            <h1>Meine Organisationseinheiten</h1>
+            <p>Es werden nur die Einheiten angezeigt, die deiner aktuell gültigen Vereinszuordnung zugewiesen sind.</p>
+        </header>
+        <ul class="organization-unit-list" aria-label="Zugewiesene Organisationseinheiten">
+            {% for unit in units %}
+                <li>{{ unit.name }}</li>
+            {% else %}
+                <li>Es sind keine gültigen Einheiten zugewiesen.</li>
+            {% endfor %}
+        </ul>
+    </main>
+{% endblock %}

@@ -13,8 +13,91 @@
 }
 
 body {
+    min-height: 100vh;
+    margin: 0;
     color: var(--clubman-ink);
     background: var(--clubman-canvas);
+}
+
+.login-page {
+    display: grid;
+    min-height: 100vh;
+    place-items: center;
+    padding: 1.25rem;
+}
+
+.login-card {
+    width: min(100%, 28rem);
+    padding: clamp(1.25rem, 5vw, 2rem);
+    border: 1px solid var(--clubman-border);
+    border-radius: 1rem;
+    background: var(--clubman-surface);
+    box-shadow: 0 1rem 2.5rem rgb(23 48 66 / 8%);
+}
+
+.login-card h1 {
+    margin: 0 0 1.5rem;
+    font-size: clamp(1.75rem, 6vw, 2.25rem);
+}
+
+.login-form {
+    display: grid;
+    gap: 1rem;
+}
+
+.login-field {
+    display: grid;
+    gap: 0.4rem;
+}
+
+.login-field label {
+    font-weight: 650;
+}
+
+.login-field input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--clubman-border);
+    border-radius: 0.5rem;
+    color: var(--clubman-ink);
+    background: var(--clubman-surface);
+    font: inherit;
+}
+
+.login-submit {
+    min-height: 2.75rem;
+    padding: 0.65rem 1rem;
+    border: 0;
+    border-radius: 0.5rem;
+    color: #ffffff;
+    background: var(--clubman-brand);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.login-submit:hover {
+    background: var(--clubman-brand-dark);
+}
+
+.login-card :focus-visible {
+    outline: 3px solid var(--clubman-focus);
+    outline-offset: 3px;
+}
+
+.login-alert {
+    padding: 0.75rem 1rem;
+    border: 1px solid #b23b32;
+    border-radius: 0.5rem;
+    color: #7e211b;
+    background: #fff3f1;
+}
+
+.login-provider a {
+    color: var(--clubman-brand-dark);
+    font-weight: 700;
 }
 
 .ea .content-wrapper {
@@ -154,6 +237,120 @@ body {
     padding-block: 2rem;
 }
 
+.workspace-shell {
+    min-height: 100vh;
+    padding-block: 1rem 3rem;
+    background: var(--clubman-canvas);
+}
+
+.workspace-header,
+.workspace-main,
+.organization-units-page {
+    width: min(100% - 2rem, 64rem);
+    margin-inline: auto;
+}
+
+.workspace-header {
+    padding-block: 2rem;
+}
+
+.workspace-header h1 {
+    margin: 0.35rem 0;
+    font-size: clamp(1.8rem, 5vw, 2.7rem);
+}
+
+.workspace-header > p:last-child {
+    max-width: 44rem;
+    color: var(--clubman-muted);
+    line-height: 1.55;
+}
+
+.workspace-skip-link {
+    position: absolute;
+    z-index: 20;
+    padding: 0.75rem 1rem;
+    transform: translateY(-150%);
+    color: #ffffff;
+    background: var(--clubman-brand-dark);
+}
+
+.workspace-skip-link:focus {
+    transform: translateY(0.5rem);
+}
+
+.workspace-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.workspace-card {
+    display: grid;
+    min-height: 8rem;
+    align-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem;
+    border: 1px solid var(--clubman-border);
+    border-radius: 0.85rem;
+    color: var(--clubman-ink);
+    background: var(--clubman-surface);
+    text-decoration: none;
+}
+
+.workspace-card:hover {
+    border-color: var(--clubman-brand);
+    background: #eaf5f1;
+}
+
+.workspace-card-label {
+    color: var(--clubman-muted);
+    font-size: 0.9rem;
+}
+
+.workspace-card-name {
+    font-size: 1.25rem;
+    font-weight: 700;
+}
+
+.workspace-empty {
+    padding: 1.25rem;
+    border: 1px solid var(--clubman-border);
+    border-radius: 0.85rem;
+    background: var(--clubman-surface);
+}
+
+.workspace-actions {
+    margin-top: 1.5rem;
+}
+
+.workspace-actions button {
+    min-height: 2.75rem;
+    padding-inline: 1rem;
+}
+
+.organization-units-page {
+    min-height: 100vh;
+    padding-block: 1rem 3rem;
+}
+
+.organization-unit-list {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.organization-unit-list li {
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--clubman-border);
+    border-radius: 0.75rem;
+    background: var(--clubman-surface);
+}
+
 @media (max-width: 48rem) {
     .dashboard-grid {
         grid-template-columns: minmax(0, 1fr);
@@ -166,5 +363,11 @@ body {
     .portal-header,
     .portal-main {
         width: min(100% - 1.25rem, 72rem);
+    }
+
+    .workspace-header,
+    .workspace-main,
+    .organization-units-page {
+        width: min(100% - 1.25rem, 64rem);
     }
 }
