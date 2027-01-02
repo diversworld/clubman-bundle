@@ -126,7 +126,7 @@ foreach (array_merge(getenv() ?: [], $_SERVER, $_ENV) as $name => $value) {
 }
 $processEnvironment = preparePerconaProcessEnvironment($processEnvironment, [
     'APP_ENV' => 'test',
-    'MARIADB_TEST_URL' => $databaseUrl,
+    'TEST_DATABASE_URL' => $databaseUrl,
     'EXPECTED_TEST_SCHEMA' => 'h20292_clubman_test',
 ]);
 

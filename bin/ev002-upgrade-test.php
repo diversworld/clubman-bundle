@@ -19,7 +19,7 @@ if (!preg_match('/\Atest_ev002_upgrade(?:_[a-z0-9]{1,40})?\z/', $schema)) {
 }
 
 (new Dotenv())->bootEnv(dirname(__DIR__) . '/.env');
-$url = $_SERVER['MARIADB_TEST_URL'] ?? '';
+$url = $_SERVER['TEST_DATABASE_URL'] ?? '';
 if (!is_string($url) || parse_url($url, PHP_URL_HOST) !== 'db' || parse_url($url, PHP_URL_PATH) !== '/test') {
     throw new RuntimeException('The configured test URL must point to the DDEV test schema.');
 }
@@ -32,7 +32,8 @@ if (!is_string($upgradeUrl) || $replacements !== 1) {
 $params = (new DsnParser(['mysql' => 'pdo_mysql']))->parse($upgradeUrl);
 $connection = DriverManager::getConnection($params);
 if ($connection->fetchOne('SELECT DATABASE()') !== $schema
-    || !str_contains((string) $connection->fetchOne('SELECT VERSION()'), 'MariaDB')
+    || (!str_contains((string) $connection->fetchOne('SELECT VERSION()'), 'MariaDB')
+        && !str_starts_with((string) $connection->fetchOne('SELECT VERSION()'), '8.4.'))
     || (int) $connection->fetchOne('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()') !== 0
 ) {
     throw new RuntimeException('The dedicated MariaDB upgrade-test schema must exist and be empty.');
@@ -42,7 +43,7 @@ $run = static function (array $arguments) use ($upgradeUrl): string {
     $process = new Process(
         [PHP_BINARY, 'bin/console', ...$arguments, '--env=test', '--no-ansi'],
         dirname(__DIR__),
-        ['APP_ENV' => 'test', 'MARIADB_TEST_URL' => $upgradeUrl],
+        ['APP_ENV' => 'test', 'TEST_DATABASE_URL' => $upgradeUrl],
         timeout: 120,
     );
     $process->mustRun();
@@ -50,7 +51,7 @@ $run = static function (array $arguments) use ($upgradeUrl): string {
     return $process->getOutput() . $process->getErrorOutput();
 };
 
-$target = $run(['doctrine:query:sql', "SELECT IF(DATABASE() = '$schema' AND VERSION() LIKE '%MariaDB%', 'verified_upgrade_target', 'wrong_target') AS target"]);
+$target = $run(['doctrine:query:sql', "SELECT IF(DATABASE() = '$schema' AND (VERSION() LIKE '%MariaDB%' OR VERSION() LIKE '8.4.%'), 'verified_upgrade_target', 'wrong_target') AS target"]);
 if (!str_contains($target, 'verified_upgrade_target')) {
     throw new RuntimeException('The Symfony migration connection does not target the upgrade-test schema.');
 }

@@ -34,9 +34,9 @@ final class DoctrinePlatformDetectionTest extends KernelTestCase
 
     public function testConfiguredTestConnectionDetectsItsPlatformFromTheServer(): void
     {
-        $url = $_SERVER['MARIADB_TEST_URL'] ?? $_ENV['MARIADB_TEST_URL'] ?? getenv('MARIADB_TEST_URL');
+        $url = $_SERVER['TEST_DATABASE_URL'] ?? $_ENV['TEST_DATABASE_URL'] ?? getenv('TEST_DATABASE_URL');
         if (!is_string($url) || $url === '') {
-            throw new UnexpectedValueException('MARIADB_TEST_URL must identify the isolated test database.');
+            throw new UnexpectedValueException('TEST_DATABASE_URL must identify the isolated test database.');
         }
 
         $parameters = (new DsnParser(['mysql' => 'pdo_mysql']))->parse($url);
@@ -54,10 +54,7 @@ final class DoctrinePlatformDetectionTest extends KernelTestCase
                 self::assertStringContainsString('mariadb', $serverComment);
                 self::assertInstanceOf(MariaDBPlatform::class, $detectedConnection->getDatabasePlatform());
             } else {
-                self::assertTrue(
-                    str_contains($serverComment, 'mysql') || str_contains($serverComment, 'percona'),
-                    'Expected a MySQL-compatible server.',
-                );
+                self::assertStringStartsWith('8.', $version, 'Expected a supported MySQL 8-compatible server.');
                 self::assertInstanceOf(AbstractMySQLPlatform::class, $detectedConnection->getDatabasePlatform());
             }
         } finally {
