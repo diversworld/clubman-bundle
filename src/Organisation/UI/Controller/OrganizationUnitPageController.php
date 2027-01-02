@@ -15,7 +15,7 @@ final class OrganizationUnitPageController extends AbstractController
 {
     #[Route(
         '/app/v/{clubId}/organisationseinheiten',
-        name: 'club_organization_units',
+        name: 'club_organisationseinheiten',
         requirements: ['clubId' => '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'],
         methods: ['GET'],
     )]

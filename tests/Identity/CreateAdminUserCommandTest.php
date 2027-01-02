@@ -60,7 +60,7 @@ final class CreateAdminUserCommandTest extends KernelTestCase
                 [$grant['tenant_id']],
             );
             self::assertIsArray($audit);
-            self::assertSame('provisioning', $audit['actor_kind']);
+            self::assertSame('system', $audit['actor_kind']);
             self::assertSame($existingUser->getId()->toBinary(), $audit['subject_account_id']);
             self::assertSame('role.granted', $audit['action_code']);
             self::assertSame('club_admin', $audit['role_code']);
@@ -128,7 +128,7 @@ final class CreateAdminUserCommandTest extends KernelTestCase
                 [$grant['tenant_id']],
             );
             self::assertIsArray($audit);
-            self::assertSame('provisioning', $audit['actor_kind']);
+            self::assertSame('system', $audit['actor_kind']);
             self::assertSame($grant['tenant_id'], $audit['tenant_id']);
             self::assertSame($grant['account_id'], $audit['subject_account_id']);
             self::assertSame('role.granted', $audit['action_code']);

@@ -18,6 +18,15 @@ final class LoginFlowTest extends WebTestCase
         self::assertResponseRedirects('/login');
     }
 
+    public function testLoginPageIncludesTheDesignSystemStylesheet(): void
+    {
+        $client = static::createClient();
+        $client->request('GET', '/login');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('link[rel="stylesheet"][href*="/assets/styles/app-"]');
+    }
+
     public function testPasswordOnlyUserCannotOpenTenantAdminShell(): void
     {
         $client = static::createClient();

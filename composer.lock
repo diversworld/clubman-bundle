@@ -10288,16 +10288,16 @@
         },
         {
             "name": "web-token/jwt-library",
-            "version": "4.4.0",
+            "version": "4.4.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/web-token/jwt-library.git",
-                "reference": "72aa2ebbd6ff7e53d411346e7a27dfcd53e4ccf4"
+                "reference": "f4f5220fc1b8ef3a1366141d0ce164f4d7106a38"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/web-token/jwt-library/zipball/72aa2ebbd6ff7e53d411346e7a27dfcd53e4ccf4",
-                "reference": "72aa2ebbd6ff7e53d411346e7a27dfcd53e4ccf4",
+                "url": "https://api.github.com/repos/web-token/jwt-library/zipball/f4f5220fc1b8ef3a1366141d0ce164f4d7106a38",
+                "reference": "f4f5220fc1b8ef3a1366141d0ce164f4d7106a38",
                 "shasum": ""
             },
             "require": {
@@ -10363,7 +10363,7 @@
                 "symfony"
             ],
             "support": {
-                "source": "https://github.com/web-token/jwt-library/tree/4.4.0"
+                "source": "https://github.com/web-token/jwt-library/tree/4.4.1"
             },
             "funding": [
                 {
@@ -10375,12 +10375,12 @@
                     "type": "patreon"
                 }
             ],
-            "time": "2026-12-24T17:38:06+00:00",
-            "published-time": "2026-12-24T17:58:34+00:00"
+            "time": "2027-01-02T09:09:11+00:00",
+            "published-time": "2027-01-02T10:07:07+00:00"
         },
         {
             "name": "web-token/jwt-rsa15",
-            "version": "4.4.0",
+            "version": "4.4.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/web-token/jwt-rsa15.git",
@@ -10437,14 +10437,14 @@
                 "symfony"
             ],
             "support": {
-                "source": "https://github.com/web-token/jwt-rsa15/tree/4.4.0"
+                "source": "https://github.com/web-token/jwt-rsa15/tree/4.4.1"
             },
             "time": "2026-12-24T10:43:04+00:00",
-            "published-time": "2026-12-24T17:58:34+00:00"
+            "published-time": "2027-01-02T10:07:08+00:00"
         },
         {
             "name": "web-token/jwt-unsecured",
-            "version": "4.4.0",
+            "version": "4.4.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/web-token/jwt-unsecured.git",
@@ -10501,10 +10501,10 @@
                 "symfony"
             ],
             "support": {
-                "source": "https://github.com/web-token/jwt-unsecured/tree/4.4.0"
+                "source": "https://github.com/web-token/jwt-unsecured/tree/4.4.1"
             },
             "time": "2026-12-24T10:43:04+00:00",
-            "published-time": "2026-12-24T17:58:35+00:00"
+            "published-time": "2027-01-02T10:07:07+00:00"
         }
     ],
     "packages-dev": [
