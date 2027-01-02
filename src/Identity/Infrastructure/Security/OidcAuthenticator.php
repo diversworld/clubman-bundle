@@ -10,27 +10,31 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
 use Symfony\Component\Security\Core\Exception\CustomUserMessageAuthenticationException;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Http\Authenticator\AbstractAuthenticator;
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
-use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPassport;
 use Symfony\Component\Security\Http\Authenticator\Passport\Passport;
+use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPassport;
 use Symfony\Component\Security\Http\Util\TargetPathTrait;
+use Throwable;
 
 final class OidcAuthenticator extends AbstractAuthenticator
 {
     use TargetPathTrait;
 
     public function __construct(
-        private readonly OidcAuthorizationFlow $authorizationFlow,
-        private readonly OidcConfiguration $configuration,
-        private readonly IdentityAccountUserProvider $userProvider,
+        private readonly OidcAuthorizationFlow          $authorizationFlow,
+        private readonly OidcConfiguration              $configuration,
+        private readonly IdentityAccountUserProvider    $userProvider,
         private readonly OidcApplicationSessionRegistry $sessionRegistry,
-        private readonly UrlGeneratorInterface $urlGenerator,
-    ) {
+        private readonly TokenStorageInterface          $tokenStorage,
+        private readonly UrlGeneratorInterface          $urlGenerator,
+    )
+    {
     }
 
     public function supports(Request $request): ?bool
@@ -60,7 +64,7 @@ final class OidcAuthenticator extends AbstractAuthenticator
     {
         $user = $token->getUser();
         if (!$user instanceof User || $user->getProviderSessionId() === null) {
-            throw new CustomUserMessageAuthenticationException('Die Anmeldung konnte nicht sicher bestätigt werden.');
+            return $this->rejectAuthentication();
         }
 
         try {
@@ -71,15 +75,20 @@ final class OidcAuthenticator extends AbstractAuthenticator
                 $user->getProviderSessionId(),
                 $request->getSession()->getId(),
             );
-        } catch (\LogicException) {
-            $token->setUser($user->withSessionBinding(''));
-
-            return new RedirectResponse($this->urlGenerator->generate('app_login', ['error' => 'oidc']));
+        } catch (Throwable) {
+            return $this->rejectAuthentication();
         }
         $token->setUser($user->withSessionBinding($sessionBinding));
         $targetPath = $this->getTargetPath($request->getSession(), $firewallName);
 
         return new RedirectResponse($targetPath ?? $this->urlGenerator->generate('app_home'));
+    }
+
+    private function rejectAuthentication(): RedirectResponse
+    {
+        $this->tokenStorage->setToken(null);
+
+        return new RedirectResponse($this->urlGenerator->generate('app_login', ['error' => 'oidc']));
     }
 
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): ?Response

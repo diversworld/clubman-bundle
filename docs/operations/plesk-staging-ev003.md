@@ -63,7 +63,7 @@
 
 ## Was für EV-003 noch offen ist
 
-- Es besteht kein direkter Plesk-Zugriff. Betreiberangaben bestätigen ein passendes Zertifikat, den älteren Checkout, ein Auth0-Konto und das Percona-Testschema `h20292_clubman_test`; die Testanmeldung über den Tunnel wurde erfolgreich ausgeführt, aber der neue Guard, Migrationen und Testsuite gegen Percona sind noch nicht ausgeführt. Ein separat zugeordnetes Staging-Schema, PHP-FPM-Konfiguration, geschützter Staging-Zugriff und öffentlicher End-to-End-Login sind nicht unabhängig verifiziert.
+- Es besteht kein direkter Plesk-Zugriff. Betreiberangaben bestätigen ein passendes Zertifikat, den älteren Checkout, ein Auth0-Konto und das Percona-Testschema `h20292_clubman_test`; die Testanmeldung über den Tunnel wurde erfolgreich ausgeführt. `bin/ci-test-percona` verlangt vor einer einmaligen Migration ein leeres Schema und bestätigt Tunnel, Benutzer, Datenbank sowie Percona 8.0. Am 01.01.2027 brach die URL-Vorprüfung zweimal vor Netzwerkzugriff ab; dadurch wurden keine Migrationen oder Tests gegen Percona ausgeführt. Ein separat zugeordnetes Staging-Schema, PHP-FPM-Konfiguration, geschützter Staging-Zugriff und öffentlicher End-to-End-Login sind nicht unabhängig verifiziert.
 - Der aktuelle Code unterstützt OIDC, aber keine produktive lokale Passwort-/TOTP-Anmeldung samt sicherer MFA-Ersteinrichtung und Recovery. Eine installationsweite Auswahl zwischen lokalem MFA und OIDC ist daher noch keine fertige Funktion.
 - Allgemeine rollen-/scopebasierte Voter, Widerruf/Reaktivierung über einen autorisierten Betriebsprozess und Security-/Browser-Abnahme stehen ebenfalls aus. Die lokale Symfony-/DDEV-Testsuite belegt diese produktiven Freigaben nicht.
 

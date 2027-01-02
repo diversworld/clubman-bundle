@@ -9,6 +9,7 @@ use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\Process\Process;
 
 require dirname(__DIR__).'/vendor/autoload.php';
+require_once __DIR__.'/percona-test-environment.php';
 
 $projectRoot = dirname(__DIR__);
 $appEnv = $_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? getenv('APP_ENV');
@@ -36,13 +37,21 @@ try {
     exit(1);
 }
 
-if (($parameters['host'] ?? null) !== '127.0.0.1'
-    || (int) ($parameters['port'] ?? 0) !== 13307
-    || ($parameters['dbname'] ?? null) !== 'h20292_clubman_test'
-    || ($parameters['user'] ?? null) !== 'clubman_test'
-    || !is_string($parameters['password'] ?? null)
-    || $parameters['password'] === '') {
-    fwrite(STDERR, "Abbruch: Die URL muss den bestätigten lokalen SSH-Tunnel, Testbenutzer und das Testschema verwenden.\n");
+$urlChecks = [
+    'Tunnel-Host' => ($parameters['host'] ?? null) === '127.0.0.1',
+    'Tunnel-Port' => (int) ($parameters['port'] ?? 0) === 13307,
+    'Testdatenbank' => ($parameters['dbname'] ?? null) === 'h20292_clubman_test',
+    'Testbenutzer' => ($parameters['user'] ?? null) === 'clubman_test',
+    'Passwort' => is_string($parameters['password'] ?? null) && $parameters['password'] !== '',
+    'automatische Serverversionserkennung' => !array_key_exists('serverVersion', $parameters),
+];
+$failedUrlChecks = array_keys(array_filter($urlChecks, static fn (bool $valid): bool => !$valid));
+
+if ($failedUrlChecks !== []) {
+    fwrite(
+        STDERR,
+        'Abbruch: URL-Prüfung fehlgeschlagen für '.implode(', ', $failedUrlChecks).'; URL und Passwort werden nicht ausgegeben.'."\n",
+    );
     exit(1);
 }
 
@@ -54,6 +63,7 @@ try {
     $tableCount = (int) $connection->fetchOne(
         'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()',
     );
+    $shownTableCount = count($connection->fetchFirstColumn('SHOW FULL TABLES'));
     $connection->close();
 } catch (Throwable) {
     fwrite(STDERR, "Abbruch: Die geschützte Percona-Testverbindung oder die lesende Zielprüfung ist fehlgeschlagen.\n");
@@ -62,12 +72,41 @@ try {
 
 if (!is_array($server)
     || $server['schema_name'] !== 'h20292_clubman_test'
+    || !preg_match('/^8\.0\.\d+(?:-\d+)?$/', (string) $server['server_version'])
     || !str_contains(strtolower((string) $server['server_comment']), 'percona')) {
-    fwrite(STDERR, "Abbruch: Der Server bestätigt nicht das erwartete Percona-Testziel.\n");
+    fwrite(STDERR, "Abbruch: Der Server bestätigt nicht das erwartete Percona-8.0-Testziel.\n");
     exit(1);
 }
 
-if ($tableCount !== 0) {
+if (in_array('--status-only', $argv, true)) {
+    try {
+        $statusConnection = DriverManager::getConnection($parameters);
+        $tables = $statusConnection->fetchFirstColumn(
+            'SELECT TABLE_NAME FROM information_schema.tables WHERE table_schema = DATABASE() ORDER BY TABLE_NAME',
+        );
+        printf("Percona-Testschema: %s; Tabellen (%d): %s\n", $server['schema_name'], count($tables), implode(', ', $tables));
+        $shownTables = $statusConnection->fetchFirstColumn('SHOW TABLES');
+        printf("SHOW TABLES (%d): %s\n", count($shownTables), implode(', ', $shownTables));
+        if (in_array('doctrine_migration_versions', $shownTables, true)) {
+            $versions = $statusConnection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version');
+            printf("Eingetragene Migrationen (%d): %s\n", count($versions), implode(', ', $versions));
+        }
+        $collations = $statusConnection->fetchAssociative('SELECT @@collation_database AS database_collation, @@collation_server AS server_collation');
+        printf("Datenbank-Kollation: %s; Server-Kollation: %s\n", $collations['database_collation'], $collations['server_collation']);
+        $columns = $statusConnection->fetchAllAssociative("SELECT TABLE_NAME, COLUMN_NAME, COLLATION_NAME FROM information_schema.columns WHERE table_schema = DATABASE() AND TABLE_NAME = 'tenant_role_code' AND COLUMN_NAME = 'code'");
+        foreach ($columns as $column) {
+            printf("%s.%s: %s\n", $column['TABLE_NAME'], $column['COLUMN_NAME'], $column['COLLATION_NAME']);
+        }
+        $statusConnection->close();
+    } catch (Throwable) {
+        fwrite(STDERR, "Abbruch: Der Status des Percona-Testschemas konnte nicht gelesen werden.\n");
+        exit(1);
+    }
+    fwrite(STDOUT, "Nur lesende Statusprüfung; keine Migrationen oder Tests ausgeführt.\n");
+    exit(0);
+}
+
+if ($tableCount !== 0 || $shownTableCount !== 0) {
     fwrite(STDERR, "Abbruch: Das Percona-Testschema enthält Tabellen; es wurde nichts verändert.\n");
     exit(1);
 }
@@ -79,20 +118,37 @@ printf(
     $server['schema_name'],
 );
 
-if (in_array('--preflight-only', $argv, true)) {
-    fwrite(STDOUT, "Nurprüfung abgeschlossen; es wurden keine Migrationen oder Tests ausgeführt.\n");
-    exit(0);
-}
-
 $processEnvironment = [];
 foreach (array_merge(getenv() ?: [], $_SERVER, $_ENV) as $name => $value) {
     if (is_string($name) && is_scalar($value)) {
         $processEnvironment[$name] = (string) $value;
     }
 }
-$processEnvironment['APP_ENV'] = 'test';
-$processEnvironment['MARIADB_TEST_URL'] = $databaseUrl;
-$processEnvironment['EXPECTED_TEST_SCHEMA'] = 'h20292_clubman_test';
+$processEnvironment = preparePerconaProcessEnvironment($processEnvironment, [
+    'APP_ENV' => 'test',
+    'MARIADB_TEST_URL' => $databaseUrl,
+    'EXPECTED_TEST_SCHEMA' => 'h20292_clubman_test',
+]);
+
+$targetCheck = new Process([
+    PHP_BINARY,
+    'bin/console',
+    'doctrine:query:sql',
+    "SELECT IF(DATABASE() = 'h20292_clubman_test' AND VERSION() LIKE '8.0.%' AND @@version_comment LIKE '%Percona%' AND (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()) = 0, 'verified_empty_percona_target', 'wrong_target') AS target",
+    '--env=test',
+    '--no-ansi',
+], $projectRoot, $processEnvironment);
+$targetCheck->run();
+if (!$targetCheck->isSuccessful() || !str_contains($targetCheck->getOutput(), 'verified_empty_percona_target')) {
+    fwrite(STDERR, "Abbruch: Symfony verwendet nicht das bestätigte leere Percona-Testschema; keine Migration ausgeführt.\n");
+    exit(1);
+}
+fwrite(STDOUT, "Symfony-Verbindung bestätigt das leere Percona-Testschema.\n");
+
+if (in_array('--preflight-only', $argv, true)) {
+    fwrite(STDOUT, "Nurprüfung abgeschlossen; es wurden keine Migrationen oder Tests ausgeführt.\n");
+    exit(0);
+}
 
 foreach ([
     [PHP_BINARY, 'bin/console', 'doctrine:migrations:migrate', '--no-interaction', '--allow-no-migration', '--env=test'],

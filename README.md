@@ -5,12 +5,12 @@ Modularer Symfony-Monolith für Vereinsverwaltung. Die maßgeblichen Fach- und T
 ## Voraussetzungen
 
 - DDEV `1.25.6` oder kompatibel und Docker Desktop
-- PHP `8.4` in DDEV, MariaDB `11.8`
+- PHP `8.4` in DDEV; MariaDB ist die ursprüngliche Qualifizierungsbaseline, während die derzeit konfigurierte DDEV-Datenbank MySQL `8.4` ist
 - Composer 2 innerhalb des DDEV-Webcontainers
 
 ## Lokaler Start
 
-Die Projektkonfiguration wurde am 28.12.2026 mit DDEV `v1.25.6` geprüft. Projekt `clubman` ist unter `https://clubman.ddev.site` erreichbar; Webserver `apache-fpm`, Document Root `public`, PHP `8.4.28`, DDEV-Datenbankdienst MariaDB `11.8.9`. Die bestehende `.ddev/config.yaml` bleibt unverändert. Kein Compose-Stack und kein zweiter Webserver werden angelegt.
+Die Erstprüfung am 28.12.2026 mit DDEV `v1.25.6` meldete `https://clubman.ddev.site`, Webserver `apache-fpm`, Document Root `public`, PHP `8.4.28` und MariaDB `11.8.9`. Nach dem späteren freigegebenen DDEV-Neustart meldet die aktuelle Konfiguration MySQL `8.4`; die frühere MariaDB-Angabe ist historisch. DDEV verwaltet weiterhin Webserver, Routing und Datenbank; es wird kein konkurrierender Compose-Stack angelegt.
 
 ```sh
 ddev describe
@@ -20,7 +20,7 @@ ddev composer install
 ddev exec php bin/console about
 ```
 
-Die vorhandene MariaDB ist im Webcontainer unter `db:3306` erreichbar. Das Anwendungsschema `db` enthielt am 29.12.2026 bereits sechs Tabellen und wurde in diesem Durchlauf nur lesend geprüft. Für reguläre Migrationstests und Integrationstests das getrennte DDEV-Schema `test` verwenden; der gesonderte Upgrade-Test benötigt ein eigenes leeres Testschema wie unten beschrieben. `phpunit.xml.dist` setzt `APP_ENV=test`; die Doctrine-Testkonfiguration verwendet für PHPUnit und Symfony-Konsole dieselbe separate Variable `MARIADB_TEST_URL`. Diese im Webcontainer oder in der ignorierten `.env.test.local` konfigurieren. Niemals echte Vereins-, Mitglieder- oder Bankdaten in Entwicklungsumgebungen verwenden.
+Der DDEV-Datenbankdienst wird im Webcontainer unter `db:3306` angeboten. Das Anwendungsschema `db` enthielt am 29.12.2026 bereits sechs Tabellen und wurde damals nur lesend geprüft. Für Tests ist ausschließlich ein getrenntes DDEV-Schema wie `test` zulässig; der gesonderte Upgrade-Test benötigt ein eigenes leeres Schema. `phpunit.xml.dist` setzt `APP_ENV=test`; Doctrine liest hierfür `MARIADB_TEST_URL` aus der lokalen, ignorierten Konfiguration. Aktuell scheitert die Verbindung damit an fehlender Berechtigung für Benutzer `db` auf Schema `test`; bis Ziel und Rechte behoben und verifiziert sind, keine Migrationen oder datenbankgebundenen Tests ausführen. Niemals echte Vereins-, Mitglieder- oder Bankdaten in Entwicklungsumgebungen verwenden.
 
 ### Datenbank bei der Installation wählen
 
@@ -65,7 +65,7 @@ ddev exec env APP_ENV=test php bin/ci-test-percona
 
 Der Guard prüft zuerst URL-Ziel, `DATABASE()`, Percona-Serverkennung und Tabellenzahl; erst bei null Tabellen führt er Migrationen und PHPUnit aus. Migrationen auf MySQL sind nicht notwendigerweise transaktional. Bei einem Fehler nichts löschen oder erneut initialisieren; erst das Testschema und den Migrationsstand lesend prüfen. Für eine Wiederholung nach der ersten Migration ist eine gesonderte Prüfung des bestehenden Schemas nötig. Keine Anwendungs- oder Plesk-Datenbank verwenden.
 
-Das Anwendungsschema `db` nicht migrieren. Migrationen nutzen die echte DDEV-MariaDB, nicht SQLite. `doctrine:schema:update --force` ist kein unterstützter Setup-Schritt. Für einen begrenzten Integrationslauf im zuvor verifizierten Testschema stehen Relay, Worker und Statusabfrage bereit; diese Befehle enthalten keine registrierten fachlichen Handler und sind keine Freigabe für produktive Worker:
+Das Anwendungsschema `db` nicht migrieren. DDEV ist aktuell auf MySQL 8.4 konfiguriert; die zuvor dokumentierten MariaDB-Läufe sind historische Ergebnisse einer anderen DDEV-Konfiguration und belegen keine MySQL-Kompatibilität. SQLite ist kein Stellvertreter. `doctrine:schema:update --force` ist kein unterstützter Setup-Schritt. Für einen begrenzten Integrationslauf im zuvor verifizierten Testschema stehen Relay, Worker und Statusabfrage bereit; diese Befehle enthalten keine registrierten fachlichen Handler und sind keine Freigabe für produktive Worker:
 
 ```sh
 ddev exec env APP_ENV=test php bin/console app:outbox:status
@@ -75,7 +75,7 @@ ddev exec env APP_ENV=test php bin/console messenger:consume async --time-limit=
 
 ## Release 0 – EV-001 bis EV-006
 
-### Aktueller Ticketstand (31.12.2026)
+### Aktueller Ticketstand (02.01.2027)
 
 - **EV-001 – Abgeschlossen:** Der vom Auftraggeber geteilte GitHub Actions-Lauf `first commit #2` für `043bba4` war erfolgreich. Er installierte Composer-Abhängigkeiten, lintete Container/Twig/YAML, bestand PHPStan Level 0 und Composer Audit und migrierte das isolierte MariaDB-Testschema; PHPUnit bestand mit 13 Tests und 54 Assertions.
 - EV-001-Artefakte umfassen insbesondere `.env`, `config/packages/doctrine.yaml`, `phpunit.xml.dist`, `migrations/Version20261228160000.php`, `public/.htaccess`, `.github/workflows/ci.yml` und `bin/ci-test`; die vollständigen DDEV-Prüfschritte sind unten dokumentiert.
@@ -89,7 +89,12 @@ ddev exec env APP_ENV=test php bin/console messenger:consume async --time-limit=
 - Auf `https://clubman.diversworld.eu` war laut bereitgestellter SSH-Ausgabe Commit `62e9a3c` installiert; er enthält noch nicht den späteren OIDC-Flow. Die vom Auftraggeber geteilte TLS-Ausgabe bestätigt ein gültiges Zertifikat für `*.diversworld.eu`. Die frühere Verbindung nutzte MySQL `5.7.44` mit sieben Tabellen; der neu eingerichtete Server meldet Percona `8.0.26-16`. Der Auftraggeber bestätigte `h20292_clubman_test` ausschließlich für synthetische Tests; eine lesende Katalogabfrage zeigte dort null sichtbare Tabellen. Eine manuelle read-only CLI-Verbindung über den DDEV-SSH-Tunnel wurde bestätigt; die Symfony-/Doctrine-Testverbindung, Migrationen und MySQL-Kompatibilität sind noch nicht nachgewiesen. Auth0 ist laut Auftraggeber eingerichtet und ein Tenant-Admin provisioniert; die ausführende Datenbank des Befehls ist nicht nachgewiesen. Keine erneute Provisionierung ohne Zielprüfung. Betreiberaktionen: [`docs/operations/plesk-staging-ev003.md`](docs/operations/plesk-staging-ev003.md). Eine lokale Passwort-/TOTP-Anmeldung samt Recovery existiert nicht.
 - Verifikation am 31.12.2026: `ddev exec env APP_ENV=test bash bin/ci-test` bestätigte ausschließlich das Testschema `test` bis `Version20261231123000`; 78 PHPUnit-Tests mit 260 Assertions bestanden. Darin enthalten sind synthetische RSA/JWKS-Signaturtests, ungültige Signatur, MFA-/Claim-Negativfälle, exakter `sid`-Widerruf, Replay-Schutz, die Ablehnung einer bereits abgemeldeten `sid` und serialisierte Logout-/Sessionregistrierung. Container-, YAML- und Twig-Lint, PHPStan Level 0, Composer Audit und staged/unstaged `git diff --check` bestanden. Im Anwendungsschema `db` wurde nichts migriert; für diesen Stand gibt es keinen GitHub-Actions-Lauf.
 - Verifikation am 01.01.2027: Nach freigegebenem DDEV-Neustart stimmten Host-/Containerdateien überein. Im Schema `test` mit MariaDB `11.8.9` waren alle Migrationen bis `Version20261231123000` aktuell; der Guard-Lauf bestand mit 82 Tests und 267 Assertions. Drei Tests prüfen die nicht festgelegte Plattform, die MySQL-8-Plattformwahl anhand einer expliziten Versionsangabe ohne Serververbindung sowie die tatsächliche MariaDB-Autodetektion. Das ist kein Percona-Integrationstest. Ein zusätzlicher Test reproduzierte und prüft die Korrektur eines falschen Ausnahmeaufrufs im `down`-Pfad der Trainer-Scope-Migration; keine Rückmigration wurde ausgeführt. Container-/Twig-/YAML-Lint, PHPStan Level 0 (`src`, `migrations`) und Composer Audit bestanden. Das später bestätigte Percona-Testschema wurde dabei nicht verwendet.
+- Verifikation am 01.01.2027 nach erneutem DDEV-Neustart: `ddev describe` meldet PHP 8.4, Docroot `public` und MySQL 8.4. Ein lesender Doctrine-Aufruf mit `APP_ENV=test` scheitert aktuell vor einer Abfrage mit `Access denied` für Benutzer `db` auf Schema `test`; daher wurden in diesem Lauf keine Migrationen oder Datenbanktests ausgeführt. Der neue datenbankfreie Regressionstest reproduzierte vor dem Fix `ON DUPLICATE KEY UPDATE ... revoked_at = NULL`; nach Entfernung des Upserts bestanden Registry-Regression (1 Test/4 Assertions), Logout-Handler (4/31) und Authenticator (1/3). PHPStan Level 0 für die geänderten Dateien, PHP-Syntax, Container-Lint und IDE-Build bestanden; der IDE-Build meldete eingeschränkte Diagnostik.
 - Das Back-Channel-Feature ist Auth0-seitig laut Hersteller nur für Enterprise-Pläne verfügbar; Auth0 erwartet bei erfolgreicher Zustellung HTTP `200`. Eine Callback-Zustellung, Auth0-MFA-Recovery und der Ende-zu-Ende-Widerruf sind hier nicht abgenommen. **Keine Freigabe für reale Nutzer; EV-003 bleibt in Arbeit.**
+- Die OIDC-Callback-Regression entfernt bei fehlgeschlagener Speicherung der lokalen Sitzungsbindung das von Symfony bereits gesetzte Security-Token aus dem Token-Storage und verweigert die Anmeldung fail-closed. Der datenbankfreie DDEV-Test besteht aktuell mit 1 Test und 3 Assertions.
+- Lokaler OIDC-Logout widerruft vor einem möglichen Auth0-Redirect genau die Sessionbindung des aktuellen Kontos; Identität und Binding werden unter derselben Identitätssperre wie die Registrierung geprüft. Bei Datenbank- oder Providerfehler fällt der Handler auf den lokalen Login zurück, damit Symfony den Logout weiter abschließen kann. Datenbankfreie DDEV-Regressionstests für Handler und Binding-Registry bestanden zusammen mit 5 Tests und 35 Assertions; die echte DB-Integration bleibt mangels Zugriff auf das isolierte Schema ungeprüft.
+- Verifikation am 02.01.2027: Neuer datenbankfreier DDEV-Integrationstest verbindet `OidcAuthorizationFlow` mit dem echten `FacileOidcProviderClient` und synthetischen Discovery-, Token- und JWKS-Antworten. Sechs Tests mit 27 Assertions prüfen einen gültig signierten ID-Token, den übertragenen PKCE-Verifier sowie Ablehnung von ungültiger Signatur, Audience, Nonce, fehlendem `amr=mfa` und fehlendem ID-Token. Die gezielte OIDC-Suite bestand mit 45 Tests und 120 Assertions; PHPStan Level 0, Container-Lint, PHP-Syntax, Diffprüfung und IDE-Build bestanden (IDE-Build mit eingeschränkter Diagnostik). Der Test belegt keine echte Auth0-Anmeldung, MFA-/Recovery-Konfiguration oder Back-Channel-Zustellung; DB-Integrationstests wurden wegen fehlender Berechtigung am isolierten DDEV-Schema nicht ausgeführt.
+- **EV-004 – Blockiert, nicht abgeschlossen:** Das Ticket hängt laut Backlog von EV-002 und EV-003 ab. EV-003 ist nicht abgenommen; Audit mit Rollenwechsel-Nachweis sowie private Dateiablage mit Quarantäne, S3-Adapter und tenantgebundenem Download-Voter sind hier nicht als vollständig implementiert oder abgenommen belegt. Deshalb wurde EV-004 nicht als erledigt markiert.
 
 #### OIDC-Konfiguration für Plesk-Staging
 
@@ -144,6 +149,25 @@ ddev exec env APP_ENV=test php bin/ev002-upgrade-test.php test_ev002_upgrade_3
 
 Die Prüfung hinterlässt die synthetischen Daten im genannten Schema und ist nicht Teil des bisherigen GitHub-Actions-Laufs. Ein erneuter Aufruf gegen ein bereits befülltes Schema bricht ab.
 
+### Percona-Testlauf
+
+Das MariaDB-Schutzskript `bin/ci-test` bleibt unverändert. Der separate `bin/ci-test-percona` akzeptiert ausschließlich die bestätigte Tunneladresse `127.0.0.1:13307`, den Benutzer `clubman_test`, das leere Testschema `h20292_clubman_test` und Percona Server `8.0.x`; eine fest konfigurierte Doctrine-`serverVersion` wird zurückgewiesen, damit der reale Server erkannt wird. Vorhandene Tabellen führen zum Abbruch. Der Lauf ist deshalb absichtlich einmalig für ein leeres Schema; er setzt keine Tabellen zurück und repariert keine Teilmigration.
+
+Den SSH-Tunnel zum Plesk-Port `127.0.0.1:3307` im DDEV-Webcontainer geöffnet lassen. Die geheime, URL-kodierte Verbindung lokal in der gitignorierten `.env.test.local` ergänzen, ohne vorhandene Werte wie `MARIADB_TEST_URL` zu überschreiben:
+
+```dotenv
+PERCONA_TEST_DATABASE_URL="mysql://clubman_test:<url-kodiertes-passwort>@127.0.0.1:13307/h20292_clubman_test"
+```
+
+Zuerst nur die Verbindung und das leere Zielschema lesend prüfen, danach – nur bei erfolgreicher Vorprüfung – Migration und PHPUnit ausführen:
+
+```sh
+ddev exec env APP_ENV=test php bin/ci-test-percona --preflight-only
+ddev exec env APP_ENV=test php bin/ci-test-percona
+```
+
+Das Skript redigiert Datenbank-URLs aus Prozessausgaben. MySQL-DDL ist nicht transaktional; bei einem Fehler nicht erneut ausführen, Tabellen löschen oder das Schema zurücksetzen. Die manuelle Tunnelabfrage für `h20292_clubman_test` war lesend. Bei einem späteren Migrationstestversuch auf diesem entfernten Percona-Schema trat Fehler `3780` auf; danach meldete die Plesk-Diagnose für `doctrine_migration_versions` Fehler `1932`. Der daraus entstandene Schemastand ist ungeklärt; es wurde weder bereinigt noch erneut migriert. Nach der Klarstellung, dass lokal entwickelt/getestet und Plesk später produktiv genutzt werden soll, wurden weitere Remote-Tests eingestellt. Diese Fehler sind kein erfolgreicher Kompatibilitätsnachweis.
+
 ## Architektur und Status
 
 - EasyAdmin `5.13` ist als Admin-Oberfläche registriert. Das Dashboard unter `/app/v/{clubId}/admin` erfordert eine vollständig authentifizierte persistierte Identität mit aktiver, gültiger `club_admin`-Zuordnung für exakt diesen Verein. Ein globales `ROLE_ADMIN`- oder Dev-/Test-Passwortkonto erteilt keine Tenant-Berechtigung; der Zugriff wird pro Request über `TenantContextResolver` gegen MariaDB geprüft.
@@ -152,11 +176,11 @@ Die Prüfung hinterlässt die synthetischen Daten im genannten Schema und ist ni
 - `/login` bietet in Produktion ausschließlich den konfigurierten OIDC-Einstieg; er bleibt deaktiviert, solange `OIDC_ENABLED` nicht explizit aktiviert und vollständig konfiguriert ist. In `APP_ENV=dev` und `APP_ENV=test` können weiterhin getrennte In-Memory-Testkonten für Controller-Tests verwendet werden; diese Konten besitzen keine persistenten Vereinsrechte und sind kein Produktions-Fallback.
 - `App\Identity\Domain\User` ist die persistierte OIDC-Identität. `IdentityAccountUserProvider` lädt Kontostatus und Sessionrevision direkt aus MariaDB und prüft OIDC-Sessionbindungen bei Folgeanfragen. `app:user:create-admin` legt nach geprüfter Migration Tenant, `tenant_settings`-Grunddatensatz und `club_admin`-Zuordnung für ein exakt identifiziertes Konto an; es speichert kein Passwort. Die laufende OIDC-/MFA- und `sid`-Integration ersetzt weder Auth0-E2E-Abnahme noch allgemeine rollen-/scopebasierte Voter. Produktionslogin und reale Nutzer sind nicht freigegeben.
 - `src/`: modulare Symfony-Anwendung (Identity, Mandanten, Organisation und später Fachmodule)
-- `migrations/`: versioniertes MariaDB-DDL
+- `migrations/`: versioniertes DDL; MariaDB ist die ursprüngliche Testbaseline, MySQL-/Percona-Kompatibilität ist separat nachzuweisen
 - `templates/`, `assets/`: Twig, Symfony UX, AssetMapper
 - `tests/`: PHPUnit-Unit-, Kernel- und MariaDB-Integrationstests
-- `.ddev/`: vorhandene PHP-8.4/MariaDB-11.8-Umgebung
+- `.ddev/`: bestehende DDEV-Umgebung; die aktuell eingelesene Konfiguration meldet PHP 8.4 und MySQL 8.4
 
-Nach dem freigegebenen DDEV-Neustart wegen festhängender Mutagen-Synchronisierung wurden Web- und Datenbankcontainer wieder gesund; `/health/ready` lieferte über `https://clubman.ddev.site` `{"status":"ready"}`. `.ddev/config.yaml` und Datenbankdienst blieben unverändert. Der spätere Read-only-Befund zeigt jedoch, dass das Anwendungsschema `db` inzwischen zusätzliche Migrationen enthält; deren Ausführung ist in diesem Arbeitslauf nicht belegt und wurde nicht rückgängig gemacht.
+Nach dem freigegebenen DDEV-Neustart wegen festhängender Mutagen-Synchronisierung wurden Web- und Datenbankcontainer wieder gesund; `ddev describe` bestätigt `https://clubman.ddev.site`, PHP 8.4, Docroot `public` und MySQL 8.4. Die DDEV-Konfiguration enthält gegenüber der ursprünglichen MariaDB-Baseline eine MySQL-8.4-Auswahl. Im aktuellen Arbeitslauf wurde keine Migration ausgeführt und kein Datenbankschema verändert. Die frühere Datenbankverbindung unter `APP_ENV=test` ist derzeit nicht autorisiert, das Schema `test` zu öffnen; vor weiteren DB-Tests muss ein ausdrücklich isoliertes lokales Testziel samt minimalen Rechten verifiziert werden.
 
 Release 0 wird abhängigkeitsgesteuert über `EV-001` bis `EV-006` umgesetzt. Ein Ticket gilt erst nach erfüllten Akzeptanzkriterien und tatsächlich ausgeführten Tests als abgeschlossen. OIDC-Provider, MFA-Recovery, öffentlich erreichbarer Back-Channel-Callback, Security-Review und rechtliche Aufbewahrungsregeln bleiben dokumentierte Freigabepunkte; es gibt keinen produktiven lokalen Authentifizierungsbypass.
