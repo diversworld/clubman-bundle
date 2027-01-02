@@ -19,7 +19,7 @@
                 <ul class="workspace-grid" aria-label="Freigegebene Vereine">
                     {% for club in clubs %}
                         <li>
-                            <a class="workspace-card" href="{{ club.url }}">
+                            <a class="workspace-card" href="{{ club.url }}" data-turbo="false">
                                 <span class="workspace-card-label">{{ club.accessLabel }}</span>
                                 <span class="workspace-card-name">{{ club.name }}</span>
                             </a>
@@ -29,7 +29,7 @@
             {% else %}
                 <p class="workspace-empty" role="status">Für dieses Konto ist derzeit kein gültiger Vereinsverwaltungszugriff eingerichtet.</p>
             {% endif %}
-            <form class="workspace-actions" method="post" action="{{ path('app_logout') }}">
+            <form class="workspace-actions" method="post" action="{{ path('app_logout') }}" data-turbo="false">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
                 <button type="submit">Abmelden</button>
             </form>

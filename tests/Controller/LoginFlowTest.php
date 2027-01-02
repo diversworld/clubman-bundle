@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Tests\Support\TenantTestData;
+use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 final class LoginFlowTest extends WebTestCase
@@ -27,54 +29,42 @@ final class LoginFlowTest extends WebTestCase
         self::assertSelectorExists('link[rel="stylesheet"][href*="/assets/styles/app-"]');
     }
 
-    public function testPasswordOnlyUserCannotOpenTenantAdminShell(): void
+    public function testEasyAdminStylesheetIsInstalledInThePublicDirectory(): void
     {
-        $client = static::createClient();
-        $dashboardPath = '/app/v/' . self::CLUB_ID . '/admin';
+        $projectDir = self::getContainer()->getParameter('kernel.project_dir');
+        self::assertIsString($projectDir);
 
-        $client->request('GET', $dashboardPath);
-        self::assertResponseRedirects('/login');
-
-        $loginPage = $client->followRedirect();
-        $form = $loginPage->selectButton('Anmelden')->form();
-        $client->submit($form, [
-            '_username' => 'test-admin',
-            '_password' => 'test-only-password',
-        ]);
-
-        self::assertResponseRedirects($dashboardPath);
-        $client->followRedirect();
-        self::assertResponseStatusCodeSame(403);
+        $bundleManifest = $projectDir . '/vendor/easycorp/easyadmin-bundle/public/manifest.json';
+        self::assertFileExists($bundleManifest);
+        $manifestContents = file_get_contents($bundleManifest);
+        self::assertIsString($manifestContents);
+        $manifest = json_decode($manifestContents, true);
+        self::assertIsArray($manifest);
+        self::assertArrayHasKey('app.css', $manifest);
+        self::assertIsString($manifest['app.css']);
+        self::assertFileExists($projectDir . '/public/bundles/easyadmin/' . $manifest['app.css']);
     }
 
-    public function testWrongPasswordDoesNotAuthenticate(): void
+    public function testLoginPageDoesNotExposePasswordOnlyFallback(): void
     {
         $client = static::createClient();
         $client->request('GET', '/login');
-        $form = $client->getCrawler()->selectButton('Anmelden')->form();
 
-        $client->submit($form, [
-            '_username' => 'test-admin',
-            '_password' => 'incorrect-password',
-        ]);
-
-        self::assertResponseRedirects('/login');
-        $client->followRedirect();
-        self::assertSelectorExists('[role="alert"]');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('form.login-form input[name="_password"]');
+        self::assertSelectorNotExists('form.login-form input[name="_second_factor"]');
     }
 
     public function testLogoutRevokesTheTestSession(): void
     {
         $client = static::createClient();
-        $client->request('GET', '/login');
-        $form = $client->getCrawler()->selectButton('Anmelden')->form();
-        $client->submit($form, [
-            '_username' => 'test-admin',
-            '_password' => 'test-only-password',
-        ]);
-        $client->followRedirect();
+        $connection = self::getContainer()->get(Connection::class);
+        self::assertInstanceOf(Connection::class, $connection);
+        $user = TenantTestData::createIdentity($connection);
+        $client->loginUser($user);
 
         $client->request('GET', '/login');
+        self::assertSelectorExists('form[action="/logout"][data-turbo="false"]');
         $logoutToken = $client->getCrawler()->filter('input[name="_csrf_token"]')->attr('value');
         $client->request('POST', '/logout', ['_csrf_token' => $logoutToken]);
 

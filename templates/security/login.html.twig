@@ -9,7 +9,7 @@
 
             {% if app.user %}
                 <p class="login-status">Angemeldet als {{ app.user.userIdentifier }}.</p>
-                <form class="login-form" method="post" action="{{ path('app_logout') }}">
+                <form class="login-form" method="post" action="{{ path('app_logout') }}" data-turbo="false">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
                     <button class="login-submit" type="submit">Abmelden</button>
                 </form>

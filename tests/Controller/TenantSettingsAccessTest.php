@@ -39,6 +39,11 @@ final class TenantSettingsAccessTest extends WebTestCase
             $tenantB = TenantTestData::createClub($connection, $userB, 'Verein B', currency: 'USD');
             $client->loginUser($userA);
 
+            $client->request('GET', '/app');
+            self::assertResponseIsSuccessful();
+            self::assertSelectorExists('a.workspace-card[data-turbo="false"]');
+            self::assertSelectorExists('form.workspace-actions[data-turbo="false"]');
+
             $client->request('GET', '/api/v1/clubs/' . $tenantA->toRfc4122() . '/settings');
             self::assertResponseIsSuccessful();
             $responseBody = $client->getResponse()->getContent();
@@ -56,6 +61,7 @@ final class TenantSettingsAccessTest extends WebTestCase
             $client->request('GET', '/app/v/' . $tenantA->toRfc4122() . '/admin');
             self::assertResponseIsSuccessful();
             self::assertSelectorTextContains('body', 'Vereinsübersicht');
+            self::assertSelectorExists('link[rel="stylesheet"][href*="/bundles/easyadmin/app."]');
 
             $client->request('GET', '/app/v/' . $tenantB->toRfc4122() . '/admin');
             self::assertResponseStatusCodeSame(403);
